@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMILE Study Data Codebook</title>
+<style>
+  :root {
+    --bg: #0a0d13;
+    --bg-2: #0e1219;
+    --panel: #121722;
+    --panel-2: #171d2a;
+    --line: #222a3a;
+    --line-soft: #1a2130;
+    --text: #ccd3e0;
+    --bright: #eef2f8;
+    --dim: #6d7688;
+    --faint: #454e60;
+    --amber: #ffb454;
+    --game: #3987e5;
+    --quest: #d95926;
+    --video: #199e70;
+    --esm: #c98500;
+    --mrast: #d55181;
+    --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", "SF Mono", ui-monospace, Consolas, "DejaVu Sans Mono", monospace;
+    --serif: "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(255,255,255,0.012) 2px 4px);
+    z-index: 999;
+  }
+  ::selection { background: rgba(255,180,84,.25); }
+
+  header {
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--bg-2), var(--bg));
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--bright); }
+  header h1 .mark { color: var(--amber); }
+  header .tagline { color: var(--dim); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  header .spacer { flex: 1; }
+  header a {
+    color: var(--amber); text-decoration: none; font-size: 12px;
+    border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+    border-radius: 6px; padding: 3px 12px;
+    background: color-mix(in srgb, var(--amber) 8%, transparent);
+  }
+  header a:hover {
+    background: color-mix(in srgb, var(--amber) 18%, transparent);
+    color: var(--bright);
+  }
+
+  #layout { display: grid; grid-template-columns: 250px 1fr; max-width: 1280px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 46px;
+    align-self: start;
+    padding: 22px 14px;
+    font-size: 11.5px;
+    max-height: calc(100vh - 46px);
+    overflow-y: auto;
+  }
+  nav a { display: block; color: var(--dim); text-decoration: none; padding: 2px 8px; border-left: 2px solid transparent; }
+  nav a:hover { color: var(--bright); }
+  nav a.sub { padding-left: 20px; font-size: 11px; }
+  nav .nav-title { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--faint); margin: 14px 0 4px 8px; }
+
+  main { padding: 26px 36px 120px; min-width: 0; }
+  h2 {
+    font-family: var(--serif); font-size: 24px; font-weight: 600; color: var(--bright);
+    margin: 44px 0 6px; padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+  main > h2:first-of-type { border-top: none; margin-top: 8px; }
+  h3 { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--bright); margin: 26px 0 4px; }
+  h4 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--amber); margin: 20px 0 4px; }
+  p { margin: 8px 0; max-width: 860px; }
+  .lead { color: var(--dim); }
+  .badge {
+    display: inline-block; font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+    border-radius: 4px; padding: 1px 8px; margin-right: 8px;
+    vertical-align: 3px;
+  }
+  .b-game  { color: var(--game);  border: 1px solid color-mix(in srgb, var(--game) 40%, transparent); }
+  .b-quest { color: var(--quest); border: 1px solid color-mix(in srgb, var(--quest) 40%, transparent); }
+  .b-video { color: var(--video); border: 1px solid color-mix(in srgb, var(--video) 40%, transparent); }
+  .b-esm   { color: var(--esm);   border: 1px solid color-mix(in srgb, var(--esm) 40%, transparent); }
+  .b-mrast { color: var(--mrast); border: 1px solid color-mix(in srgb, var(--mrast) 40%, transparent); }
+
+  table { border-collapse: collapse; margin: 10px 0 16px; width: 100%; max-width: 1000px; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 14px 5px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { color: var(--dim); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; font-weight: normal; }
+  td:first-child { color: var(--bright); white-space: nowrap; }
+  td code, p code, li code { color: var(--amber); font-size: 12px; }
+  .wide td:first-child { white-space: normal; }
+
+  ul { margin: 8px 0 8px 22px; max-width: 860px; }
+  li { margin: 3px 0; }
+
+  .refbox {
+    border: 1px solid var(--line); border-left: 3px solid var(--amber);
+    border-radius: 6px; background: var(--panel);
+    padding: 10px 14px; margin: 12px 0; max-width: 1000px;
+    font-size: 11.5px;
+  }
+  .refbox .rt { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--amber); margin-bottom: 4px; }
+  .refbox div { color: var(--faint); }
+  .refbox b { color: var(--dim); font-weight: 600; }
+
+  .note {
+    border: 1px solid var(--line); border-left: 3px solid var(--mrast);
+    border-radius: 6px; background: var(--panel);
+    padding: 8px 14px; margin: 12px 0; max-width: 1000px;
+    color: var(--dim); font-size: 12px;
+  }
+  .tree {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 14px 18px; margin: 12px 0;
+    font-size: 12px; line-height: 1.55; color: var(--text);
+    overflow-x: auto; max-width: 1000px;
+  }
+  .tree .c { color: var(--faint); }
+  .tree b { color: var(--amber); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="mark">SMILE</span> Study Data Codebook</h1>
+  <span class="tagline">what every record means and how it was measured</span>
+  <span class="spacer"></span>
+  <a href="explorer.html">open the data explorer</a>
+</header>
+<div id="layout">
+<nav>
+  <div class="nav-title">Contents</div>
+  <a href="#overview">1. The dataset</a>
+  <a href="#structure">2. Top-level structure</a>
+  <a href="#game">3. Game measurements</a>
+  <a class="sub" href="#game-record">The record</a>
+  <a class="sub" href="#game-clock">The play clock</a>
+  <a class="sub" href="#game-units">Units</a>
+  <a class="sub" href="#game-attempt">The Attempt counter</a>
+  <a class="sub" href="#game-checkpoints">Story checkpoints</a>
+  <a class="sub" href="#game-types">Measure catalog</a>
+  <a href="#clinical">4. Clinical questionnaires</a>
+  <a href="#esm">5. ESM prompts</a>
+  <a href="#video">6. Diary videos</a>
+  <a href="#mrast">7. MRAST analyses</a>
+  <a href="#caveats">8. Caveats for analysis</a>
+  <a href="#references">9. Document references</a>
+</nav>
+<main>
+
+<h2 id="overview">1. The dataset</h2>
+<p>Each file in this repository is an export of all study data held by the SMILE platform for one
+study site over a date range. The platform stores its records on a FHIR server (the healthcare
+interoperability standard) behind the SMILE middleware. One export contains one entry per
+participant. Participants are pseudonymous. Names are system generated, birth dates are
+placeholders, and the responsible study practitioner is listed in a separate field, never as a
+participant.</p>
+<p>Every participant entry bundles four kinds of records, color coded throughout the explorer and
+this codebook:</p>
+<ul>
+  <li><span class="badge b-game">Game</span> behavioural measurements taken inside the SMILE game</li>
+  <li><span class="badge b-quest">Clinical</span> standardized questionnaires answered in the Companion App</li>
+  <li><span class="badge b-esm">ESM</span> brief experience sampling prompts, up to five per day, in the Companion App</li>
+  <li><span class="badge b-video">Diary video</span> references to weekly video diaries recorded in the Companion App</li>
+</ul>
+<p>plus <span class="badge b-mrast">MRAST</span> records, which are automated analyses derived from
+the diary videos, not direct participant input.</p>
+<div class="refbox">
+  <div class="rt">Authoritative sources</div>
+  <div><b>D6.1 Data Models, Interoperability, Ontology</b> describes the underlying FHIR data model.</div>
+  <div><b>BEL_ST-Study-Data.schema.json</b> (in utils/) is the machine readable schema of this export format with the same semantics embedded.</div>
+  <div><b>SMILE Game Measurement Codebook</b> (smile-game repository) documents the game side in full technical depth.</div>
+</div>
+
+<h2 id="structure">2. Top-level structure</h2>
+<div class="tree">
+export file<br>
+&#9500;&#9472; <b>date_range</b> <span class="c">covered window, from / to</span><br>
+&#9500;&#9472; <b>organization_info</b> <span class="c">study site: code (e.g. BEL-ST), country, FHIR reference</span><br>
+&#9500;&#9472; <b>organization_summary</b> <span class="c">participant count, record totals per type, failed analysis count</span><br>
+&#9500;&#9472; <b>request_timestamp</b> <span class="c">when the export was generated</span><br>
+&#9492;&#9472; <b>patients[]</b> <span class="c">one entry per participant</span><br>
+&nbsp;&nbsp;&nbsp;&#9500;&#9472; <b>patient_basic_info</b> <span class="c">pseudonym, gender, language, placeholder birth date, study practitioner</span><br>
+&nbsp;&nbsp;&nbsp;&#9500;&#9472; <b>raw_fhir_resources</b> <span class="c">the participant's FHIR Patient record, included twice by the exporter</span><br>
+&nbsp;&nbsp;&nbsp;&#9500;&#9472; <b>resource_summary</b> <span class="c">record counts for this participant</span><br>
+&nbsp;&nbsp;&nbsp;&#9492;&#9472; <b>detailed_resources</b><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#9500;&#9472; <b>game_compositions[]</b> <span class="c">one wrapper per game measurement (system code UM-GAME)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#9500;&#9472; <b>questionnaire_responses[]</b> <span class="c">clinical instruments, ESM prompts, diaries, consent forms</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#9500;&#9472; <b>document_references[]</b> <span class="c">diary video references</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&#9492;&#9472; <b>other_compositions[]</b> <span class="c">MRAST analysis results (system codes UM-VISUAL, UM-SPEECH, ...)</span>
+</div>
+<p class="lead">Game measurements and MRAST results are wrapped in FHIR Composition documents. The
+actual payload sits as an embedded text block inside the wrapper. The explorer unwraps this
+automatically. Note that the export does not contain explicit game progress records, care plans, or
+task completions. Progress must be inferred from the measurement stream (section 3).</p>
+
+<h2 id="game">3. <span class="badge b-game">Game</span> Game measurements</h2>
+<p>The SMILE game observes the player during normal play and reports individual measurements to the
+study platform. There is no continuous surveillance stream. Instead, the study team defined a fixed
+list of moments worth measuring (about 190 entries in the current game version). Whenever the player
+finishes one of these moments, for example ends a conversation, completes a puzzle, or makes a
+choice, the game immediately sends one measurement record per configured measure. Measurements are
+only sent while the participant is logged in.</p>
+
+<h3 id="game-record">The record</h3>
+<table>
+  <tr><th>field</th><th>meaning</th></tr>
+  <tr><td>MeasurementName</td><td>The interpretation key. Grammar: measure, then target category, then target, e.g. <code>Playtime-Minigame-BreathingExercise</code>. Choice measures append which selection they refer to. Credit measures name the cause instead, e.g. <code>CreditsAdjustment-AvatarCustomized</code>.</td></tr>
+  <tr><td>MeasurementValue</td><td>The measured number. Yes/no outcomes are encoded as 1 and 0.</td></tr>
+  <tr><td>MeasurementUnit</td><td>One of nine unit labels, see below.</td></tr>
+  <tr><td>Attempt</td><td>The how-many-th time the player was doing this, see below.</td></tr>
+  <tr><td>Timestamp</td><td>Real world clock time of the participant's device, minute precision, no time zone marker.</td></tr>
+  <tr><td>TimeTaken</td><td>Almost always 0. Only dialog choice records use it to carry the conversation duration in whole seconds.</td></tr>
+  <tr><td>UserID, SessionID</td><td>The participant's platform identity and the login session during which the measurement was taken.</td></tr>
+  <tr><td>MeasurementID</td><td>Record number assigned by the platform on receipt.</td></tr>
+  <tr><td>CheckpointID</td><td>Story checkpoint field, 0 on all measurement records in the current exports.</td></tr>
+  <tr><td>SAMF_Status</td><td>Processing state for the analysis layer, submitted as "unprocessed".</td></tr>
+</table>
+
+<h3 id="game-clock">The play clock</h3>
+<p>All in-game durations and time points are measured on a personal play clock. It counts real
+seconds, but only while the participant is actually inside the game world. It pauses in the main
+menu and it never resets, not even when a chapter is replayed. A time point of 5,400 therefore means
+that the participant had accumulated 90 minutes of total play when the event happened. Play clock
+values are comparable across one participant's whole history but not between participants. The real
+world timestamp of each record links the play clock to calendar time at minute precision.</p>
+
+<h3 id="game-units">Units</h3>
+<table>
+  <tr><th>unit label</th><th>SI unit</th><th>meaning</th></tr>
+  <tr><td>ingameTimeTaken</td><td>s</td><td>A duration in seconds of play time, the difference of two play clock readings.</td></tr>
+  <tr><td>ingameTimestamp</td><td>s</td><td>An absolute play clock reading, seconds of accumulated play since the participant first started.</td></tr>
+  <tr><td>meters</td><td>m</td><td>A distance in the game world. One world unit corresponds to one meter.</td></tr>
+  <tr><td>number</td><td>1</td><td>A dimensionless count or position number.</td></tr>
+  <tr><td>boolean</td><td>1</td><td>1 means yes, 0 means no.</td></tr>
+  <tr><td>feedbackPoints</td><td>1</td><td>Score points awarded for the quality of a response.</td></tr>
+  <tr><td>selection</td><td>1</td><td>Position number of a chosen option in a plain choice.</td></tr>
+  <tr><td>change</td><td>1</td><td>Position number of the option a thought was changed to.</td></tr>
+  <tr><td>rating</td><td>1</td><td>Value of a rating type choice.</td></tr>
+</table>
+
+<h3 id="game-attempt">The Attempt counter</h3>
+<p>Attempt answers the question: the how-many-th time is the player doing this right now? The
+current occurrence is included, so a first try reads 1. What is counted, and when the counter starts
+over, depends on the target category.</p>
+<table class="wide">
+  <tr><th>target category</th><th>what is counted</th><th>counter restarts when</th></tr>
+  <tr><td>Character (Npc)</td><td>conversations with this particular character</td><td>the story reaches the next checkpoint</td></tr>
+  <tr><td>Item</td><td>uses of this inventory item</td><td>the story reaches the next checkpoint</td></tr>
+  <tr><td>Thought creature</td><td>engagements with this creature</td><td>the story reaches the next checkpoint</td></tr>
+  <tr><td>Minigame</td><td>plays of this minigame, both retries after failing and voluntary replays</td><td>the participant starts the chapter over</td></tr>
+  <tr><td>Task</td><td>passes through this scripted moment</td><td>the participant starts the chapter over</td></tr>
+  <tr><td>Dialog, Location, Credits</td><td>nothing, always reported as 1</td><td>never</td></tr>
+</table>
+<p class="note">Do not confuse the Attempt field with the measures named Attempts,
+FailedAttempts and CorrectAttempts. Those are reported values that count trial and error inside a
+single pass of an activity, for example how many wrong codes were entered before a lock opened.
+Attempt says how often the whole activity was done. The counting rules differ between target
+categories, so Attempt values are not comparable across categories.</p>
+
+<h3 id="game-checkpoints">Story checkpoints and the activity code</h3>
+<p>The game story is divided into five chapters called modules, each with levels, sections, and
+subsections. Every subsection has a five digit code. The code 12103 reads as module 1, level 2,
+section 1, subsection 03. The internal names of all 108 checkpoints are listed in the design
+workbook MetricCollecting.xlsx. The five modules are:</p>
+<table>
+  <tr><th>module</th><th>setting</th><th>therapeutic focus</th></tr>
+  <tr><td>1</td><td>Town Square, Hopetown</td><td>psychoeducation, the thoughts, feelings and behaviour cycle</td></tr>
+  <tr><td>2</td><td>Starfall District</td><td>self regulation, self efficacy, dealing with uncertainty</td></tr>
+  <tr><td>3</td><td>Technicians' Quarters</td><td>core beliefs, observed through stealth and decoding play</td></tr>
+  <tr><td>4</td><td>The Library</td><td>critical thinking and information discernment</td></tr>
+  <tr><td>5</td><td>The Data Vault</td><td>social confidence, applying all learned skills</td></tr>
+</table>
+<p>Measurement names do not carry the activity code directly. The explorer derives it from the
+measured target, since each target belongs to a known checkpoint. Progress statements such as
+"M1 11/17" are always a lower bound: they count how many measured checkpoints were observed, and
+checkpoints without configured measures stay invisible.</p>
+
+<h3 id="game-types">Measure catalog: how each value is obtained, and when</h3>
+<p class="lead">The descriptions below were verified against the game's source code. They avoid
+game engine terminology. "Recorded at the end" always means the record is created and sent the
+moment the described episode finishes.</p>
+
+<h4>Approach and social distance</h4>
+<table class="wide">
+  <tr><th>measure</th><th>how it is measured and when</th></tr>
+  <tr><td>SpeedOfApproach</td><td>Despite the name this is a waiting time, not a velocity. It is the number of play seconds between the start of the current story checkpoint and the moment the player initiated the engagement, for example walked up to a character and opened the conversation. A small value means the player approached promptly, a large value means the player roamed or hesitated first. Recorded when the engagement ends. Unit: seconds.</td></tr>
+  <tr><td>NumberOfApproach</td><td>How many times the player has engaged this character since the current story checkpoint began, including the present engagement. Recorded when the engagement ends. Unit: count.</td></tr>
+  <tr><td>Proximity</td><td>The closest the player's avatar came to a target person or object during a defined observation window. The distance between avatar and target is checked continuously, many times per second, and the smallest value is kept. This is the game's proxy for interpersonal distance and avoidance behaviour. Recorded when the observation window closes. Unit: meters. Defined in the game but not active in the current measurement list, so no Proximity records appear in this dataset.</td></tr>
+  <tr><td>LookAtDuration</td><td>Accumulated seconds during which the target was in the center of the player's view while an observation scene was active. Technically an invisible sight line from the middle of the screen must rest on the target, so this is a viewing direction proxy for visual attention, not eye tracking. Time looking elsewhere does not count. Recorded when the scene ends. Unit: seconds.</td></tr>
+</table>
+
+<h4>Engagement episodes</h4>
+<table class="wide">
+  <tr><th>measure</th><th>how it is measured and when</th></tr>
+  <tr><td>DurationOfInteraction</td><td>Length of one engagement episode from opening to closing, in play seconds. For a character this is the conversation from first line to close. For an item it is the time the item was open for viewing or use. For a location it is the stay from entering to leaving. Recorded when the episode ends.</td></tr>
+  <tr><td>IngameTimestampOfInteraction</td><td>The play clock reading at the moment the episode began. Recorded when the episode ends. Unit: seconds of accumulated play.</td></tr>
+  <tr><td>NumberOfInteractions</td><td>A running engagement count. For thought creatures it counts engagements since the current story checkpoint began. For items and locations it counts over the whole play history. Recorded at the end of each episode, for locations when the place is left.</td></tr>
+  <tr><td>IngameTimestampOfObtaining</td><td>The play clock reading at the moment an item first entered the player's possession. Recorded once, immediately at pickup or purchase.</td></tr>
+</table>
+
+<h4>Performance in minigames and scripted tasks</h4>
+<table class="wide">
+  <tr><th>measure</th><th>how it is measured and when</th></tr>
+  <tr><td>Playtime</td><td>Time from start to finish of one pass through a minigame or scripted task, in play seconds. For thought creatures it is the time from engaging the creature until the catching exercise ended. Recorded at the finish.</td></tr>
+  <tr><td>Won</td><td>Whether the pass ended in success, 1, or failure, 0. What counts as success is defined per exercise, for example catching the creature, solving the puzzle, or picking the correct option. Recorded at the finish.</td></tr>
+  <tr><td>Attempts</td><td>Trial and error within one pass, as counted by the exercise itself. Examples: how often the alarm was triggered while sneaking past guards, how many tries a maze needed, how many codes were entered. Recorded at the finish. Unit: count.</td></tr>
+  <tr><td>FailedAttempts, CorrectAttempts</td><td>The same idea split into wrong and right tries. Used by the vault code puzzle in module 5. Recorded at the finish.</td></tr>
+  <tr><td>FeedbackPoints</td><td>Score points awarded for the quality of the response, defined per exercise by the study team, for example 0 to 4 points for a sorting exercise. Only the first completion of an exercise records and awards points. Replays report the original value. Recorded at the finish.</td></tr>
+</table>
+
+<h4>Choices</h4>
+<p>Many exercises present options: sorting a thought, picking a path, answering a character. Each
+recorded choice carries the time window in which it was made, which option was taken, and whether
+that option was the predefined correct one. Four measures expose these aspects. All four are
+recorded when the surrounding exercise or conversation finishes.</p>
+<table class="wide">
+  <tr><th>measure</th><th>how it is measured and when</th></tr>
+  <tr><td>DurationOfSelection</td><td>Decision latency: play seconds from the moment the options became available to the moment the player committed to one. For thought creatures it is the time from the end of the catching exercise until the interaction closed after the thought was changed.</td></tr>
+  <tr><td>IngameTimestampOfSelection</td><td>The play clock reading when the options became available.</td></tr>
+  <tr><td>SelectedIndex</td><td>Which option was taken, as its position number in the list of options. The option lists themselves are defined in the game content documents. For dialogs the record also carries the conversation duration in the TimeTaken field. For thought creatures the value is the position of the thought the player changed to.</td></tr>
+  <tr><td>CorrectSelection</td><td>1 if the chosen option was the predefined correct one, otherwise 0.</td></tr>
+  <tr><td>DurationOfInspection</td><td>The counterpart of DurationOfSelection for the case where the player looked at a caught thought and chose to keep it unchanged: play seconds from the end of the catching exercise until the interaction closed. A given creature engagement yields either an inspection duration (thought kept) or a selection duration (thought changed), never both. Defined in the game but not active in the current measurement list.</td></tr>
+</table>
+
+<h4>Game currency</h4>
+<table class="wide">
+  <tr><th>measure</th><th>how it is measured and when</th></tr>
+  <tr><td>CreditsAdjustment</td><td>The game rewards and charges an in-game currency. Every change produces two records at the moment it happens: one named after the cause, carrying the change amount, which may be negative, and one named <code>CreditsAdjustment-RemainingValue</code>, carrying the balance after the change. Unlike all other measures this is always reported, independent of the configured measurement list.</td></tr>
+</table>
+
+<div class="refbox">
+  <div class="rt">References for section 3</div>
+  <div><b>SMILE Game Measurement Codebook</b>, smile-game repository, full technical detail per measure.</div>
+  <div><b>D4.2 Gamification Framework v2.0</b>, WP4 Gamified scenarios/Task 4.2/, digital biomarker framework and the collected data list.</div>
+  <div><b>MetricCollecting.xlsx</b>, WP4 Gamified scenarios/Task 4.1/, authoritative checkpoint enumeration.</div>
+  <div><b>Game Tracker v.2.xlsx</b>, WP4 Gamified scenarios/Task 4.1/, per activity design with psychological mechanisms and rewards.</div>
+  <div><b>Module scripts 1 to 5</b>, WP4 Gamified scenarios/Task 4.1/Module Scripts/, full scene scripts.</div>
+  <div><b>D6.1</b>, WP6 Digital Integrations and Data Operations/Deliverables/Final/, FHIR wrapper conventions.</div>
+</div>
+
+<h2 id="clinical">4. <span class="badge b-quest">Clinical</span> Clinical questionnaires</h2>
+<p>Scheduled questionnaires answered in the Companion App. Each response stores, per item, the
+chosen answer label together with its numeric score. Leading rows labeled "questionnaire_start" are
+administrative and carry no clinical content. The instrument and language are encoded in the
+questionnaire identifier, for example <code>gad7-en</code>. Outcome scoring is age banded: ages 10
+to 17 use PSWQ-C and PHQ-9-A, ages 18 to 24 use GAD-7 and PHQ-9.</p>
+<table class="wide">
+  <tr><th>instrument</th><th>content and scoring</th></tr>
+  <tr><td>gad7</td><td>GAD-7 anxiety scale. 7 items scored 0 to 3, sum 0 to 21, severity thresholds at 5, 10 and 15. Scheduled biweekly, alternating with the depression instrument.</td></tr>
+  <tr><td>phq9</td><td>PHQ-9 depression scale. 9 items scored 0 to 3, sum 0 to 27.</td></tr>
+  <tr><td>phq9-A</td><td>Adolescent version of the PHQ-9 for ages 10 to 17.</td></tr>
+  <tr><td>pswq-c</td><td>Penn State Worry Questionnaire for Children. 14 items, sum 0 to 42, items 2, 7 and 9 reverse scored.</td></tr>
+  <tr><td>brs</td><td>Brief Resilience Scale, 6 items.</td></tr>
+  <tr><td>cyrm12</td><td>Child and Youth Resilience Measure, 12 items.</td></tr>
+  <tr><td>wemwbs</td><td>Warwick-Edinburgh Mental Wellbeing Scale.</td></tr>
+  <tr><td>privacy</td><td>Privacy concerns questionnaire, administered at baseline.</td></tr>
+  <tr><td>diary-baseline, diary-weekN</td><td>Semi structured question sets, 7 questions, answered alongside the weekly video diary.</td></tr>
+</table>
+<div class="refbox">
+  <div class="rt">References for section 4</div>
+  <div><b>Companion App Questions_final.xlsx</b>, WP6 .../Awareness Mobile App/Translations/Questionnaires/, item texts, anchors, schedules and scoring per instrument, all languages.</div>
+  <div><b>D6.4 Awareness App Report</b>, WP6 .../Deliverables/D6.4/Final/, the Companion App and its data flow.</div>
+  <div><b>D6.1</b>, response record conventions.</div>
+</div>
+
+<h2 id="esm">5. <span class="badge b-esm">ESM</span> Experience sampling prompts</h2>
+<p>Short in the moment prompts, up to five per day: a morning prompt, three core beeps, and an
+evening prompt. Items are identified by codes from the ESM item bank rather than by question text.
+Unless stated otherwise, answers are on a 7 point scale from 1, not at all, to 7, very much.</p>
+<table class="wide">
+  <tr><th>item code</th><th>question</th></tr>
+  <tr><td>m1</td><td>Sleep quality, morning only: "I slept well last night." 1 not at all to 7 very well.</td></tr>
+  <tr><td>c1_0 .. c1_7</td><td>Momentary mood, eight statements in fixed order: I feel happy, enthusiastic, relaxed, content, anxious, irritated, sad, insecure.</td></tr>
+  <tr><td>c2_0, c2_1</td><td>I feel lonely. I feel stressed.</td></tr>
+  <tr><td>c3</td><td>"Right now, I feel satisfied with my life."</td></tr>
+  <tr><td>c4</td><td>Location, single choice: 1 at work, 2 at school or university, 3 at home, 4 at a friends' or family's house, 5 in public transport or a car, 6 somewhere else outside, 7 somewhere else inside.</td></tr>
+  <tr><td>c5</td><td>Current activity, multiple choice with 11 options from working and studying to eating and drinking.</td></tr>
+  <tr><td>c7</td><td>Social context, multiple choice: 1 alone, 2 with others physically, 3 with others online.</td></tr>
+  <tr><td>c7_1a, c7_1b</td><td>Asked when alone: "I would rather be with others." "I feel isolated from others."</td></tr>
+  <tr><td>c7_2a, c7_3a</td><td>Who the participant is with, physically or online: partner, family, friends, colleagues or fellow students, other acquaintances, unknown people.</td></tr>
+  <tr><td>c7_2-3b, c7_2-3c</td><td>Asked when with others: "I would rather be alone." "I feel connected to the people I am with."</td></tr>
+  <tr><td>c8_0 .. c8_5</td><td>Stress coping: whether something important or stressful happened since the last beep (yes or no), how pleasant it was (1 very unpleasant to 7 very pleasant), and four statements on awareness of own thoughts and feelings and on understanding other people's thoughts.</td></tr>
+  <tr><td>ao_1 .. ao_7</td><td>Add-on constructs: emotion regulation, repetitive negative thinking, reflective functioning (evening only), threat anticipation, metacognition (around module 4), social anxiety (around module 5), self efficacy (around module 3). Sub-statements appear as ao_N_M.</td></tr>
+</table>
+<div class="refbox">
+  <div class="rt">References for section 5</div>
+  <div><b>ESM Items FINAL.xlsx</b>, WP7 Piloting and Evaluation/ESM items/, the complete item bank in seven languages with schedules.</div>
+  <div><b>D6.4 Awareness App Report</b>, prompt delivery and notifications.</div>
+</div>
+
+<h2 id="video">6. <span class="badge b-video">Diary video</span> Diary videos</h2>
+<p>Once a week participants record a video diary in the Companion App, guided by the diary question
+set. The dataset contains only a reference record per video: recording time, file type, and an
+opaque storage identifier. The video itself is encrypted, stored temporarily, analyzed by MRAST,
+and then deleted. It can not be retrieved from this dataset. What remains are the reference and the
+derived analysis records of section 7.</p>
+<div class="refbox">
+  <div class="rt">References for section 6</div>
+  <div><b>D5.1 Design and architecture of the platforms</b>, WP5 Advanced tools and open knowledge platform/Deliverables/D5.1/, the video lifecycle.</div>
+  <div><b>D1.3 Data Management Plan</b>, WP1 .../Task T1.3/, retention rules.</div>
+</div>
+
+<h2 id="mrast">7. <span class="badge b-mrast">MRAST</span> Automated diary video analyses</h2>
+<p>MRAST, the Multimodal Risk Assessment Framework of the University of Maribor, processes each
+diary video and stores observable cues as numbers. Together the first three pipelines produce the
+88 observable cue variables of the SMILE dataset. A result of "None" means the analysis produced no
+output for that video.</p>
+<table class="wide">
+  <tr><th>pipeline</th><th>content</th></tr>
+  <tr><td>UM-VISUAL</td><td>38 facial expression statistics per video, variable groups C1 to C13: how often and how intensely the face showed each basic emotion, neutral frames, emotional variability, eyebrow movement, looking down, frowning, head movement and orientation, mouth movement, lip press, downturned mouth corners, smiling, and anxiety related frames. Values are percentages of video frames and intensity scores on the 0 to 5 facial action scale.</td></tr>
+  <tr><td>UM-SPEECH</td><td>26 voice and speech statistics, variable groups B1 to B6: speech rate in words per second, voice frequencies in Hz, loudness in dB, voiced syllables, pauses, speaking balance, articulation rate in syllables per second, voice quality (jitter, shimmer, harmonics to noise ratio), and monotony of speech.</td></tr>
+  <tr><td>UM-FEATURES</td><td>24 language statistics from the transcript, variable groups A1 to A6: first person pronoun use, negatively valenced words and sentence sentiment, explicit mentions of depression, absolutist words, focus on the past, and syntactic and lexical complexity. Includes a summary depression classification flag.</td></tr>
+  <tr><td>UM-AUS</td><td>The raw facial action unit time series: for every video frame the intensity (0 to 5) and presence (0 or 1) of 17 standardized facial muscle movements, with timestamps. This is the source material behind UM-VISUAL. The explorer renders it as a heatmap.</td></tr>
+  <tr><td>UM-SYMPTOMS</td><td>Symptom estimates derived from the cues. Empty in the current exports.</td></tr>
+  <tr><td>UM-LLM</td><td>Language model based analysis. Not described in the project deliverables and empty in the current exports.</td></tr>
+</table>
+<div class="refbox">
+  <div class="rt">References for section 7</div>
+  <div><b>D4.3</b>, WP4 Gamified scenarios/Task 4.6/Deliverable D4.3/, defines the 88 cue variables with their exact names.</div>
+  <div><b>D6.1</b>, Table 18, speech marker fields with units.</div>
+  <div><b>D5.1</b>, MRAST inside the SAMF monitoring framework.</div>
+  <div><b>SMILE Technical Specifications SAMF</b>, WP2 .../, the extraction toolchain (OpenSmile, OpenFace, Stanza).</div>
+</div>
+
+<h2 id="caveats">8. Caveats for analysis</h2>
+<ul>
+  <li>The Attempt field counts differently per target category and is not comparable across categories (section 3).</li>
+  <li>SpeedOfApproach is a waiting time in seconds, not a velocity.</li>
+  <li>Feedback points reflect only the first completion of an exercise. Replays repeat the original value.</li>
+  <li>Repeated reports of the same measure are possible. The game's once-only flag is inactive in the current build.</li>
+  <li>Real world timestamps have minute precision, are device local, and carry no time zone. Order within a minute follows from the play clock values.</li>
+  <li>CheckpointID is 0 on all measurement records. Story position must be derived from the measured target.</li>
+  <li>The export contains no explicit progress or completion records. All progress statements are lower bounds from the measurement stream.</li>
+  <li>Some measurement names in live data do not appear in the analyzed game version, for example item purchase records. The deployed game is newer than the analyzed code snapshot.</li>
+  <li>MRAST payloads are stored as Python style text, not standard JSON, and failed analyses are the literal text "None".</li>
+  <li>Questionnaire records sometimes carry the meaningless label "ok" in their subject display field.</li>
+  <li>Proximity and DurationOfInspection are defined and implemented but not active in the current measurement list, so they do not occur in this dataset.</li>
+</ul>
+
+<h2 id="references">9. Document references</h2>
+<p class="lead">Paths are relative to the project Nextcloud, folder "2023 - SMILE/05 - Workpackages/", unless noted.</p>
+<table class="wide">
+  <tr><th>document</th><th>path</th></tr>
+  <tr><td>SMILE Game Measurement Codebook</td><td>smile-game repository, SMILE-Measurements-Codebook.md</td></tr>
+  <tr><td>Export JSON Schema</td><td>this repository, utils/BEL_ST-Study-Data.schema.json</td></tr>
+  <tr><td>D4.2 Gamification Framework v2.0</td><td>WP4 Gamified scenarios/Task 4.2/D4.2 SMILE Gamification Framework v2.0.docx</td></tr>
+  <tr><td>MetricCollecting.xlsx</td><td>WP4 Gamified scenarios/Task 4.1/MetricCollecting.xlsx</td></tr>
+  <tr><td>Game Tracker v.2.xlsx</td><td>WP4 Gamified scenarios/Task 4.1/Game Tracker v.2.xlsx</td></tr>
+  <tr><td>Module scripts 1 to 5</td><td>WP4 Gamified scenarios/Task 4.1/Module Scripts/</td></tr>
+  <tr><td>D4.3 Middleware, rewarding and interim dataset</td><td>WP4 Gamified scenarios/Task 4.6/Deliverable D4.3/D4.3 SMILE-1.docx</td></tr>
+  <tr><td>D5.1 Design and architecture of the platforms</td><td>WP5 Advanced tools and open knowledge platform/Deliverables/D5.1/D5.1 Design and architecture of the platforms_FINAL.docx</td></tr>
+  <tr><td>D6.1 Data Models, Interoperability, Ontology</td><td>WP6 Digital Integrations and Data Operations/Deliverables/Final/D6.1 Data Models, Interoperability, Ontology.pdf</td></tr>
+  <tr><td>D6.4 Awareness App Report</td><td>WP6 Digital Integrations and Data Operations/Deliverables/D6.4/Final/D6.4 Awareness-App-Report-And-Software-Final.docx</td></tr>
+  <tr><td>ESM Items FINAL.xlsx</td><td>WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx</td></tr>
+  <tr><td>Companion App Questions_final.xlsx</td><td>WP6 Digital Integrations and Data Operations/Awareness Mobile App/Translations/Questionnaires/Companion App Questions_final.xlsx</td></tr>
+  <tr><td>SMILE Technical Specifications SAMF</td><td>WP2 Requirements, Specifications and Engagement of Stakeholders/SMILE Technical Specifications_SAMF.docx</td></tr>
+  <tr><td>D1.3 Data Management Plan V2.0</td><td>WP1 Coordination and Project Management/Task T1.3 Open Science and Data Management/SMILE Project D1.3 DMP V2.0 FINAL.docx</td></tr>
+</table>
+
+</main>
+</div>
+</body>
+</html>

@@ -67,6 +67,17 @@
   header .spacer { flex: 1; }
   header .stats { color: var(--dim); font-size: 11px; }
   header .stats b { color: var(--text); font-weight: 600; }
+  header a, .doclink {
+    color: var(--amber); text-decoration: none; font-size: 12px;
+    border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+    border-radius: 6px; padding: 3px 12px;
+    background: color-mix(in srgb, var(--amber) 8%, transparent);
+  }
+  header a:hover, .doclink:hover {
+    background: color-mix(in srgb, var(--amber) 18%, transparent);
+    color: var(--bright);
+  }
+  .doclink { font-size: 13px; padding: 8px 22px; }
 
   #main { display: grid; grid-template-columns: 280px 320px 1fr; min-height: 0; }
   .rail {
@@ -352,20 +363,22 @@
     <span class="tagline">study file &rarr; participant &rarr; event timeline</span>
     <span class="spacer"></span>
     <span class="stats" id="global-stats"></span>
+    <a id="codebook-link" href="codebook.html">codebook</a>
   </header>
   <div id="main">
     <div id="landing">
       <div class="glyph">&sect;</div>
       <h2>Open a data folder</h2>
-      <p>Pick any folder containing study exports - it is scanned recursively and
+      <p>Pick any folder containing study exports. It is scanned recursively and
          files are recognized by content. Everything is parsed locally in your
-         browser; nothing leaves this machine.</p>
+         browser. Nothing leaves this machine.</p>
       <div id="drop" role="button" tabindex="0">
         Drop the folder here or <b>click to browse</b>
         <input type="file" id="folder-input" webkitdirectory multiple hidden>
       </div>
-      <div class="hint">Folder structure does not matter - country and site are read
+      <div class="hint">Folder structure does not matter. Country and site are read
         from each file's organization info.</div>
+      <a class="doclink" href="codebook.html">read the data codebook</a>
       <div id="load-report"></div>
     </div>
 
@@ -417,19 +430,19 @@ const REFS = {
 
 const KINDS = {
   game:  { label: "Game", color: "var(--game)",
-    desc: "In-game measurement from the SMILE game app. One record per finished interaction that a configured metric matched; POSTed live to /api/measurements and stored as a FHIR Composition (system UM-GAME).",
+    desc: "In-game measurement from the SMILE game app. One record per finished interaction that a configured metric matched. POSTed live to /api/measurements and stored as a FHIR Composition (system UM-GAME).",
     refs: ["codebook", "d42", "metricCollecting", "gameTracker", "moduleScripts", "d61", "schema"] },
   quest: { label: "Clinical", color: "var(--quest)",
     desc: "Scheduled questionnaire completed in the Companion App, stored as a FHIR QuestionnaireResponse. Items pair the chosen answer label (valueString) with its numeric score (valueInteger).",
     refs: ["capq", "d64", "d61", "schema"] },
   video: { label: "Diary video", color: "var(--video)",
-    desc: "Weekly video diary recorded in the Companion App (FHIR DocumentReference, LOINC 34108-1). The video itself is encrypted, temporarily stored, and deleted after MRAST feature extraction - only this reference and the derived MRAST analyses remain.",
+    desc: "Weekly video diary recorded in the Companion App (FHIR DocumentReference, LOINC 34108-1). The video itself is encrypted, temporarily stored, and deleted after MRAST feature extraction. Only this reference and the derived MRAST analyses remain.",
     refs: ["d51", "d61", "schema"] },
   esm:   { label: "ESM", color: "var(--esm)",
-    desc: "Experience-sampling prompt (beep) answered in the Companion App; five per day: morning (sleep), three core beeps (mood, context, coping), evening (adds reflective functioning). Item codes in linkId follow the ESM item bank (M1, C1-C8, AO1-AO7).",
+    desc: "Experience-sampling prompt (beep) answered in the Companion App, five per day: morning (sleep), three core beeps (mood, context, coping), evening (adds reflective functioning). Item codes in linkId follow the ESM item bank (M1, C1-C8, AO1-AO7).",
     refs: ["esm", "d64", "d61", "schema"] },
   mrast: { label: "MRAST", color: "var(--mrast)",
-    desc: "Automated multimodal analysis of a diary video by MRAST (Multimodal Risk Assessment Framework, part of SAMF). Feature extraction uses OpenSmile (audio), OpenFace (face) and Stanza/NLTK/Classla (text); the video is deleted afterwards.",
+    desc: "Automated multimodal analysis of a diary video by MRAST (Multimodal Risk Assessment Framework, part of SAMF). Feature extraction uses OpenSmile (audio), OpenFace (face) and Stanza/NLTK/Classla (text). The video is deleted afterwards.",
     refs: ["d43", "d51", "d61", "samf", "schema"] },
 };
 const KIND_ORDER = ["game", "quest", "video", "esm", "mrast"];
@@ -438,36 +451,36 @@ const KIND_ORDER = ["game", "quest", "video", "esm", "mrast"];
 const MEASUREMENT_TYPES = {
   SpeedOfApproach:              { si: "s", desc: "Latency, not a velocity: seconds of in-game time from the start of the current story checkpoint until the player started this interaction." },
   NumberOfApproach:             { si: "1", desc: "How many times the player approached/interacted with this target since the current story checkpoint began." },
-  DurationOfInteraction:        { si: "s", desc: "Length of the just-finished interaction (in-game seconds; the in-game clock pauses in the main menu)." },
+  DurationOfInteraction:        { si: "s", desc: "Length of the just-finished interaction in in-game seconds. The in-game clock pauses in the main menu." },
   IngameTimestampOfInteraction: { si: "s", desc: "Position of the interaction start on the player's never-resetting in-game playtime clock (seconds since first play)." },
   NumberOfInteractions:         { si: "1", desc: "Count of interactions with this target (per checkpoint for creatures, lifetime for items/locations)." },
   Playtime:                     { si: "s", desc: "Time from start to finish of the minigame/task, in in-game seconds." },
   DurationOfSelection:          { si: "s", desc: "How long the player took to make this choice (selection start to selection end, in-game seconds)." },
   IngameTimestampOfSelection:   { si: "s", desc: "In-game clock position when the choice was presented/started." },
   CorrectSelection:             { si: "1", desc: "Whether the chosen option was the correct one (1 = correct, 0 = incorrect)." },
-  SelectedIndex:                { si: "1", desc: "Index of the option the player chose (dimensionless; option order is defined by the game content)." },
+  SelectedIndex:                { si: "1", desc: "Index of the option the player chose (dimensionless, option order is defined by the game content)." },
   Won:                          { si: "1", desc: "Success state of the minigame/task/catch (1 = won, 0 = lost)." },
   LookAtDuration:               { si: "s", desc: "Gaze-proxy dwell time: accumulated seconds during which a ray from the camera center hit the target's collider while the task was active." },
   Proximity:                    { si: "m", desc: "Minimum player-to-target distance observed during the task window (Unity world units, 1 unit = 1 m)." },
-  Attempts:                     { si: "1", desc: "Trial-and-error count INSIDE one run of the activity, as reported by the activity itself - e.g. alarms triggered while sneaking, wrong codes entered. Not the same as the envelope Attempt counter." },
+  Attempts:                     { si: "1", desc: "Trial-and-error count INSIDE one run of the activity, as reported by the activity itself, e.g. alarms triggered while sneaking or wrong codes entered. Not the same as the envelope Attempt counter." },
   FailedAttempts:               { si: "1", desc: "Failed tries inside one run of the activity (e.g. wrong code entries)." },
   CorrectAttempts:              { si: "1", desc: "Correct tries inside one run of the activity." },
   IngameTimestampOfObtaining:   { si: "s", desc: "In-game clock position when the item was first picked up." },
   DurationOfInspection:         { si: "s", desc: "How long the player inspected the creature's thought WITHOUT changing it (from catch end / interaction start to interaction end)." },
   FeedbackPoints:               { si: "1", desc: "Psychological feedback score awarded for the response quality. Recorded only for the first completion of a minigame/task." },
-  CreditsAdjustment:            { si: "1", desc: "Change of the in-game currency (credits). Sent as a pair: the delta (named by its cause) and the resulting balance (suffix RemainingValue). Always transmitted; not configurable." },
+  CreditsAdjustment:            { si: "1", desc: "Change of the in-game currency (credits). Sent as a pair: the delta (named by its cause) and the resulting balance (suffix RemainingValue). Always transmitted, not configurable." },
 };
 
 /* Envelope Attempt semantics, per family (codebook: 'The Attempt field'). */
 const ATTEMPT_NOTES = {
-  Npc:      "Attempt = the how-many-th conversation with this NPC within the current story section; resets when the story reaches the next checkpoint.",
-  Item:     "Attempt = the how-many-th use of this item within the current story section; resets at the next checkpoint.",
-  Creature: "Attempt = the how-many-th engagement with this creature within the current story section; resets at the next checkpoint.",
-  Minigame: "Attempt = the how-many-th play of this minigame within the current run of the module (failure retries and voluntary replays both count); resets when the player starts the module over.",
-  Task:     "Attempt = the how-many-th pass through this scripted moment within the current run of the module; resets when the module is restarted.",
-  Dialog:   "Dialogs are not attempt-counted; Attempt is always 1.",
-  Location: "Locations are not attempt-counted; Attempt is always 1 (visit counts are a separate measurement).",
-  Credits:  "Credit changes are not attempt-counted; Attempt is always 1.",
+  Npc:      "Attempt = the how-many-th conversation with this NPC within the current story section. Resets when the story reaches the next checkpoint.",
+  Item:     "Attempt = the how-many-th use of this item within the current story section. Resets at the next checkpoint.",
+  Creature: "Attempt = the how-many-th engagement with this creature within the current story section. Resets at the next checkpoint.",
+  Minigame: "Attempt = the how-many-th play of this minigame within the current run of the module (failure retries and voluntary replays both count). Resets when the player starts the module over.",
+  Task:     "Attempt = the how-many-th pass through this scripted moment within the current run of the module. Resets when the module is restarted.",
+  Dialog:   "Dialogs are not attempt-counted. Attempt is always 1.",
+  Location: "Locations are not attempt-counted. Attempt is always 1 (visit counts are a separate measurement).",
+  Credits:  "Credit changes are not attempt-counted. Attempt is always 1.",
 };
 
 const UNIT_INFO = {
@@ -485,11 +498,11 @@ const UNIT_INFO = {
 /* Game structure naming (D4.2 module narratives; ids follow
    <Module><Level><Section><SubSection>, see smile-game Documentation/Backend.md). */
 const MODULE_NAMES = {
-  1: "Module 1 - Town Square, Hopetown (CBT psychoeducation, thoughts-feelings-behaviour)",
-  2: "Module 2 - Starfall District (self-regulation, self-efficacy, uncertainty avoidance)",
-  3: "Module 3 - Technicians' Quarters (core beliefs, stealth & decoding)",
-  4: "Module 4 - The Library (critical thinking, information discernment)",
-  5: "Module 5 - The Data Vault (social confidence, applying all skills)",
+  1: "Module 1: Town Square, Hopetown (CBT psychoeducation, thoughts-feelings-behaviour)",
+  2: "Module 2: Starfall District (self-regulation, self-efficacy, uncertainty avoidance)",
+  3: "Module 3: Technicians' Quarters (core beliefs, stealth & decoding)",
+  4: "Module 4: The Library (critical thinking, information discernment)",
+  5: "Module 5: The Data Vault (social confidence, applying all skills)",
 };
 
 /* target (family|id) -> game activity ids + tracking windows,
@@ -596,11 +609,11 @@ function phaseOf(e, phases) {
 }
 
 const INSTRUMENTS = {
-  "gad7":   { label: "GAD-7 (anxiety)", desc: "Generalised Anxiety Disorder 7-item scale; 7 items scored 0-3, sum 0-21 (severity cutoffs 5/10/15). Scheduled biweekly, alternating with the depression instrument; used as the anxiety outcome for ages 18-24." },
+  "gad7":   { label: "GAD-7 (anxiety)", desc: "Generalised Anxiety Disorder scale. 7 items scored 0-3, sum 0-21 (severity cutoffs 5/10/15). Scheduled biweekly, alternating with the depression instrument. Anxiety outcome for ages 18-24." },
   "phq9":   { label: "PHQ-9 (depression)", desc: "Patient Health Questionnaire, 9 items scored 0-3, sum 0-27. Depression outcome for ages 18-24." },
-  "phq9-A": { label: "PHQ-9-A (adolescent)", desc: "Adolescent version of the PHQ-9; depression outcome for ages 10-17." },
+  "phq9-A": { label: "PHQ-9-A (adolescent)", desc: "Adolescent version of the PHQ-9. Depression outcome for ages 10-17." },
   "brs":    { label: "BRS (resilience)", desc: "Brief Resilience Scale, 6 items." },
-  "pswq-c": { label: "PSWQ-C (worry)", desc: "Penn State Worry Questionnaire for Children, 14 items, sum 0-42 (reverse-scored items 2, 7, 9); anxiety/worry outcome for ages 10-17." },
+  "pswq-c": { label: "PSWQ-C (worry)", desc: "Penn State Worry Questionnaire for Children, 14 items, sum 0-42 (reverse-scored items 2, 7, 9). Anxiety and worry outcome for ages 10-17." },
   "cyrm12": { label: "CYRM-12 (youth resilience)", desc: "Child and Youth Resilience Measure, 12 items." },
   "wemwbs": { label: "WEMWBS (wellbeing)", desc: "Warwick-Edinburgh Mental Wellbeing Scale." },
   "privacy":{ label: "Privacy concerns", desc: "Privacy-concerns questionnaire administered at baseline." },
@@ -847,13 +860,13 @@ function extractEvents(patient) {
     "UM-SPEECH":   { label: "Speech features (acoustic/prosodic, B1-B6)",
       desc: "The 26 speech-cue variables (per D6.1 Table 18): speech rate B1 (words/s), engagement B2 (formant means F1-F4 in Hz, pitch and F0 mean in Hz, intensity mean in dB, jitter), voiced syllables / pauses / speaking balance (B3), articulation rate B4 (syllables/s), voice quality B5 (jitter, shimmer, harmonics-to-noise ratio), monotonous-speech durations B6 (s)." },
     "UM-FEATURES": { label: "Linguistic features (transcript, A1-A6)",
-      desc: "The 24 linguistic-cue variables from the diary transcript: first-person pronoun use (A1), negatively valenced words and per-sentence sentiment (A2), explicit depression mentions (A3), absolutist words (A4), past focus (A5), syntactic and lexical complexity (A61/A62); plus total_videos and a 'depressive' classification flag. Units: percentages / normalized word counts." },
+      desc: "The 24 linguistic-cue variables from the diary transcript: first-person pronoun use (A1), negatively valenced words and per-sentence sentiment (A2), explicit depression mentions (A3), absolutist words (A4), past focus (A5), syntactic and lexical complexity (A61/A62), plus total_videos and a 'depressive' classification flag. Units: percentages / normalized word counts." },
     "UM-AUS":      { label: "Facial action units (per frame)",
       desc: "Per-frame FACS facial action units extracted with OpenFace: AUxx_r = regression intensity (0-5), AUxx_c = binary presence (0/1), with frame number and timestamp (s)." },
     "UM-SYMPTOMS": { label: "Symptom extraction",
       desc: "Symptoms estimated from the extracted observable cues (SAMF pipeline). A payload of 'None' means the analysis produced no result." },
     "UM-LLM":      { label: "LLM analysis",
-      desc: "LLM-based analysis of the diary. Not described in the SMILE deliverables (newer than the documentation); payloads observed so far are 'None'." },
+      desc: "LLM-based analysis of the diary. Not described in the SMILE deliverables (newer than the documentation). Payloads observed so far are 'None'." },
   };
 
   for (const entry of res.other_compositions || []) {
@@ -1061,7 +1074,7 @@ function renderPatients() {
     if (p.progress) {
       const badge = el("span", "mod", p.progress.label);
       badge.title = "Highest module reached: distinct instrumented game checkpoints observed / "
-        + "checkpoints instrumented for that module. Lower bound - only measured checkpoints are visible.\n"
+        + "checkpoints instrumented for that module. Lower bound, only measured checkpoints are visible.\n"
         + p.progress.perModule.map(x => `M${x.m}: ${x.seen}/${x.total}`).join("  ");
       sub.append(badge);
     }
@@ -1386,6 +1399,7 @@ function renderStudyOverview() {
   const gpLine = el("div", "facts");
   gpLine.append(fact("investigator" + (gps.size > 1 ? "s" : ""), [...gps].join(", ")));
   const demo = el("div", "demo");
+  const totalPts = s.patients.length || 1;
   const barBlock = (title, rows) => {
     const wrap = el("div", "demo-block");
     wrap.append(el("div", "demo-title", title));
@@ -1394,7 +1408,8 @@ function renderStudyOverview() {
       const row = el("div", "demo-row");
       const bar = el("span", "demo-bar" + (r.cls ? " " + r.cls : ""));
       bar.style.width = Math.max(4, Math.round(r.v / max * 120)) + "px";
-      row.append(el("span", "demo-key", r.k), bar, el("span", "demo-n", String(r.v)));
+      const pct = (r.v / totalPts * 100).toFixed(2);
+      row.append(el("span", "demo-key", r.k), bar, el("span", "demo-n", `${r.v} (${pct}%)`));
       wrap.append(row);
     }
     return wrap;
