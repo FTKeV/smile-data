@@ -167,8 +167,8 @@
 <main>
 
 <h2 id="overview">1. The dataset</h2>
-<p>Each file in this repository is an export of all study data held by the SMILE platform for one
-study site over a date range. The platform stores its records on a FHIR server (the healthcare
+<p>This codebook describes the exported study datasets of the SMILE project. Each dataset file is
+an export of all study data held by the SMILE platform for one study site over a date range. The platform stores its records on a FHIR server (the healthcare
 interoperability standard) behind the SMILE middleware. One export contains one entry per
 participant. Participants are pseudonymous. Names are system generated, birth dates are
 placeholders, and the responsible study practitioner is listed in a separate field, never as a
@@ -186,7 +186,7 @@ the diary videos, not direct participant input.</p>
 <div class="refbox">
   <div class="rt">Authoritative sources</div>
   <div><b>D6.1 Data Models, Interoperability, Ontology</b> describes the underlying FHIR data model.</div>
-  <div><b>BEL_ST-Study-Data.schema.json</b> (in utils/) is the machine readable schema of this export format with the same semantics embedded.</div>
+  <div><b>BEL_ST-Study-Data.schema.json</b>, distributed alongside the exported datasets, is the machine readable schema of this export format with the same semantics embedded.</div>
   <div><b>SMILE Game Measurement Codebook</b> (smile-game repository) documents the game side in full technical depth.</div>
 </div>
 
@@ -295,9 +295,9 @@ measured target, since each target belongs to a known checkpoint. Progress state
 checkpoints without configured measures stay invisible.</p>
 
 <h3 id="game-types">Measure catalog: how each value is obtained, and when</h3>
-<p class="lead">The descriptions below were verified against the game's source code. They avoid
-game engine terminology. "Recorded at the end" always means the record is created and sent the
-moment the described episode finishes.</p>
+<p class="lead">Each entry states what the value captures during play, how it is obtained, and at
+which moment the record is created. "Recorded at the end" always means the record is created and
+sent the moment the described episode finishes.</p>
 
 <h4>Approach and social distance</h4>
 <table class="wide">
@@ -450,7 +450,7 @@ output for that video.</p>
   <li>Real world timestamps have minute precision, are device local, and carry no time zone. Order within a minute follows from the play clock values.</li>
   <li>CheckpointID is 0 on all measurement records. Story position must be derived from the measured target.</li>
   <li>The export contains no explicit progress or completion records. All progress statements are lower bounds from the measurement stream.</li>
-  <li>Some measurement names in live data do not appear in the analyzed game version, for example item purchase records. The deployed game is newer than the analyzed code snapshot.</li>
+  <li>Deployed game versions can be newer than the version this codebook covers. Live data can therefore contain measurement names beyond the documented list, for example item purchase records.</li>
   <li>MRAST payloads are stored as Python style text, not standard JSON, and failed analyses are the literal text "None".</li>
   <li>Questionnaire records sometimes carry the meaningless label "ok" in their subject display field.</li>
   <li>Proximity and DurationOfInspection are defined and implemented but not active in the current measurement list, so they do not occur in this dataset.</li>
@@ -461,7 +461,7 @@ output for that video.</p>
 <table class="wide">
   <tr><th>document</th><th>path</th></tr>
   <tr><td>SMILE Game Measurement Codebook</td><td>smile-game repository, SMILE-Measurements-Codebook.md</td></tr>
-  <tr><td>Export JSON Schema</td><td>this repository, utils/BEL_ST-Study-Data.schema.json</td></tr>
+  <tr><td>Export JSON Schema</td><td>distributed alongside the exported datasets, BEL_ST-Study-Data.schema.json</td></tr>
   <tr><td>D4.2 Gamification Framework v2.0</td><td>WP4 Gamified scenarios/Task 4.2/D4.2 SMILE Gamification Framework v2.0.docx</td></tr>
   <tr><td>MetricCollecting.xlsx</td><td>WP4 Gamified scenarios/Task 4.1/MetricCollecting.xlsx</td></tr>
   <tr><td>Game Tracker v.2.xlsx</td><td>WP4 Gamified scenarios/Task 4.1/Game Tracker v.2.xlsx</td></tr>
