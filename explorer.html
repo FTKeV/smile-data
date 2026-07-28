@@ -31,6 +31,12 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) var(--bg-2); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--bg-2); }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+  ::-webkit-scrollbar-corner { background: var(--bg-2); }
   body {
     background: var(--bg);
     color: var(--text);
@@ -426,6 +432,8 @@ const REFS = {
   metricCollecting: { label: "MetricCollecting.xlsx (authoritative checkpoint-ID enumeration)", path: NC + "WP4 Gamified scenarios/Task 4.1/MetricCollecting.xlsx" },
   gameTracker: { label: "Game Tracker v.2 (per-activity design: mechanisms, tasks, rewards, measures)", path: NC + "WP4 Gamified scenarios/Task 4.1/Game Tracker v.2.xlsx" },
   moduleScripts: { label: "Module scripts 1-5 (full dialogue/scene scripts)", path: NC + "WP4 Gamified scenarios/Task 4.1/Module Scripts/" },
+  facs: { label: "Facial Action Coding System (Ekman and Friesen 1978, revised 2002)", path: "the defining taxonomy of the facial action units" },
+  openface: { label: "OpenFace Action Units documentation (_r intensity 0-5, _c presence)", path: "github.com/TadasBaltrusaitis/OpenFace/wiki/Action-Units" },
 };
 
 const KINDS = {
@@ -443,7 +451,7 @@ const KINDS = {
     refs: ["esm", "d64", "d61", "schema"] },
   mrast: { label: "MRAST", color: "var(--mrast)",
     desc: "Automated multimodal analysis of a diary video by MRAST (Multimodal Risk Assessment Framework, part of SAMF). Feature extraction uses OpenSmile (audio), OpenFace (face) and Stanza/NLTK/Classla (text). The video is deleted afterwards.",
-    refs: ["d43", "d51", "d61", "samf", "schema"] },
+    refs: ["d43", "d51", "d61", "samf", "facs", "openface", "schema"] },
 };
 const KIND_ORDER = ["game", "quest", "video", "esm", "mrast"];
 
@@ -862,7 +870,7 @@ function extractEvents(patient) {
     "UM-FEATURES": { label: "Linguistic features (transcript, A1-A6)",
       desc: "The 24 linguistic-cue variables from the diary transcript: first-person pronoun use (A1), negatively valenced words and per-sentence sentiment (A2), explicit depression mentions (A3), absolutist words (A4), past focus (A5), syntactic and lexical complexity (A61/A62), plus total_videos and a 'depressive' classification flag. Units: percentages / normalized word counts." },
     "UM-AUS":      { label: "Facial action units (per frame)",
-      desc: "Per-frame FACS facial action units extracted with OpenFace: AUxx_r = regression intensity (0-5), AUxx_c = binary presence (0/1), with frame number and timestamp (s)." },
+      desc: "Per-frame facial action units extracted with OpenFace: AUxx_r = intensity (continuous 0-5), AUxx_c = binary presence (0/1), with frame number and timestamp (s). The AU numbers and names follow the Facial Action Coding System (Ekman and Friesen 1978, revised 2002). Encoding per the OpenFace Action Units documentation." },
     "UM-SYMPTOMS": { label: "Symptom extraction",
       desc: "Symptoms estimated from the extracted observable cues (SAMF pipeline). A payload of 'None' means the analysis produced no result." },
     "UM-LLM":      { label: "LLM analysis",
@@ -1163,10 +1171,27 @@ function aboutNode(e) {
   return box;
 }
 
+/* Facial action unit labels per the Facial Action Coding System
+   (Ekman and Friesen 1978, revised 2002). Field encoding per the OpenFace
+   documentation: _r intensity 0-5 continuous, _c presence 0/1.
+   Source: github.com/TadasBaltrusaitis/OpenFace/wiki/Action-Units */
+const AU_NAMES = {
+  AU01: "inner brow raiser", AU02: "outer brow raiser", AU04: "brow lowerer",
+  AU05: "upper lid raiser", AU06: "cheek raiser", AU07: "lid tightener",
+  AU09: "nose wrinkler", AU10: "upper lip raiser", AU12: "lip corner puller (smiling)",
+  AU14: "dimpler", AU15: "lip corner depressor", AU17: "chin raiser",
+  AU20: "lip stretcher", AU23: "lip tightener", AU25: "lips part",
+  AU26: "jaw drop", AU28: "lip suck", AU45: "blink",
+};
+function auLabel(key) {
+  const code = key.replace(/_[rc]$/, "");
+  return AU_NAMES[code] ? `${code} ${AU_NAMES[code]}` : code;
+}
+
 /* Heatmap for the OpenFace AU time series: one row per AU intensity channel,
    single-hue sequential brightness ramp (dark = 0, bright = 5). */
 function auHeatmap(frames, keys) {
-  const ROW = 9, LABEL_W = 58, AXIS_H = 16;
+  const ROW = 9, LABEL_W = 168, AXIS_H = 16;
   const wrap = el("div");
   const canvas = el("canvas");
   const plotW = 560;
@@ -1181,7 +1206,7 @@ function auHeatmap(frames, keys) {
   ctx.textBaseline = "middle";
   for (let r = 0; r < keys.length; r++) {
     ctx.fillStyle = "#6d7688";
-    ctx.fillText(keys[r].replace("_r", ""), 2, r * ROW + ROW / 2);
+    ctx.fillText(auLabel(keys[r]), 2, r * ROW + ROW / 2);
   }
   const colW = Math.max(1, plotW / frames.length);
   for (let i = 0; i < frames.length; i++) {
@@ -1208,7 +1233,7 @@ function auHeatmap(frames, keys) {
     const fi = Math.min(frames.length - 1, Math.max(0, Math.floor(px / plotW * frames.length)));
     const ri = Math.floor(py / ROW);
     const f = frames[fi];
-    canvas.title = `${keys[ri]} = ${f[keys[ri]] ?? 0} at ${f.timestamp ?? "?"}s (frame ${f.frame ?? fi})`;
+    canvas.title = `${auLabel(keys[ri])} = ${f[keys[ri]] ?? 0} at ${f.timestamp ?? "?"}s (frame ${f.frame ?? fi})`;
   });
   wrap.append(canvas);
   return wrap;
@@ -1258,7 +1283,9 @@ function detailNode(e) {
           const vals = flat.aus.map(f => f[k] || 0);
           const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
           const tr = el("tr");
-          tr.append(el("td", null, k), el("td", "num", mean.toFixed(3)), el("td", "num", Math.max(...vals).toFixed(2)));
+          const nameCell = el("td", null, auLabel(k));
+          nameCell.title = k;
+          tr.append(nameCell, el("td", "num", mean.toFixed(3)), el("td", "num", Math.max(...vals).toFixed(2)));
           t.append(tr);
         }
         box.append(t);

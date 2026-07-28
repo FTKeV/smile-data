@@ -28,6 +28,12 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
   html { scroll-behavior: smooth; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) var(--bg-2); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--bg-2); }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+  ::-webkit-scrollbar-corner { background: var(--bg-2); }
   body {
     background: var(--bg);
     color: var(--text);
@@ -429,12 +435,37 @@ output for that video.</p>
   <tr><td>UM-VISUAL</td><td>38 facial expression statistics per video, variable groups C1 to C13: how often and how intensely the face showed each basic emotion, neutral frames, emotional variability, eyebrow movement, looking down, frowning, head movement and orientation, mouth movement, lip press, downturned mouth corners, smiling, and anxiety related frames. Values are percentages of video frames and intensity scores on the 0 to 5 facial action scale.</td></tr>
   <tr><td>UM-SPEECH</td><td>26 voice and speech statistics, variable groups B1 to B6: speech rate in words per second, voice frequencies in Hz, loudness in dB, voiced syllables, pauses, speaking balance, articulation rate in syllables per second, voice quality (jitter, shimmer, harmonics to noise ratio), and monotony of speech.</td></tr>
   <tr><td>UM-FEATURES</td><td>24 language statistics from the transcript, variable groups A1 to A6: first person pronoun use, negatively valenced words and sentence sentiment, explicit mentions of depression, absolutist words, focus on the past, and syntactic and lexical complexity. Includes a summary depression classification flag.</td></tr>
-  <tr><td>UM-AUS</td><td>The raw facial action unit time series: for every video frame the intensity (0 to 5) and presence (0 or 1) of 17 standardized facial muscle movements, with timestamps. This is the source material behind UM-VISUAL. The explorer renders it as a heatmap.</td></tr>
+  <tr><td>UM-AUS</td><td>The raw facial action unit time series: for every video frame the intensity and presence of standardized facial muscle movements, with timestamps. This is the source material behind UM-VISUAL. The explorer renders it as a heatmap. The action unit labels are listed below.</td></tr>
   <tr><td>UM-SYMPTOMS</td><td>Symptom estimates derived from the cues. Empty in the current exports.</td></tr>
   <tr><td>UM-LLM</td><td>Language model based analysis. Not described in the project deliverables and empty in the current exports.</td></tr>
 </table>
+<h4>Facial action unit labels</h4>
+<p>The AU numbers follow the Facial Action Coding System (FACS) by Ekman and Friesen (1978, revised
+2002), the reference taxonomy for facial muscle movements. In the field names, the suffix
+<code>_r</code> denotes the intensity on a continuous 0 to 5 scale and the suffix <code>_c</code>
+denotes binary presence, 0 or 1, as defined by the OpenFace documentation. OpenFace notes that the
+intensity and presence predictors were trained separately, so the two values for the same action
+unit can occasionally disagree.</p>
+<table>
+  <tr><th>code</th><th>FACS name</th><th>code</th><th>FACS name</th></tr>
+  <tr><td>AU01</td><td>inner brow raiser</td><td>AU14</td><td>dimpler</td></tr>
+  <tr><td>AU02</td><td>outer brow raiser</td><td>AU15</td><td>lip corner depressor</td></tr>
+  <tr><td>AU04</td><td>brow lowerer</td><td>AU17</td><td>chin raiser</td></tr>
+  <tr><td>AU05</td><td>upper lid raiser</td><td>AU20</td><td>lip stretcher</td></tr>
+  <tr><td>AU06</td><td>cheek raiser</td><td>AU23</td><td>lip tightener</td></tr>
+  <tr><td>AU07</td><td>lid tightener</td><td>AU25</td><td>lips part</td></tr>
+  <tr><td>AU09</td><td>nose wrinkler</td><td>AU26</td><td>jaw drop</td></tr>
+  <tr><td>AU10</td><td>upper lip raiser</td><td>AU28</td><td>lip suck (presence only)</td></tr>
+  <tr><td>AU12</td><td>lip corner puller (smiling)</td><td>AU45</td><td>blink</td></tr>
+</table>
+<p class="lead">Combinations of action units map to prototypical emotions (EMFACS), for example
+cheek raiser plus lip corner puller for enjoyment smiles, or inner brow raiser plus brow lowerer
+plus lip corner depressor for sadness. The emotion statistics of UM-VISUAL are built on such
+combinations.</p>
 <div class="refbox">
   <div class="rt">References for section 7</div>
+  <div><b>Facial Action Coding System</b>, Ekman and Friesen 1978, revised 2002, the defining taxonomy of the action units.</div>
+  <div><b>OpenFace Action Units documentation</b>, github.com/TadasBaltrusaitis/OpenFace/wiki/Action-Units, the field encoding (_r intensity 0 to 5, _c presence).</div>
   <div><b>D4.3</b>, WP4 Gamified scenarios/Task 4.6/Deliverable D4.3/, defines the 88 cue variables with their exact names.</div>
   <div><b>D6.1</b>, Table 18, speech marker fields with units.</div>
   <div><b>D5.1</b>, MRAST inside the SAMF monitoring framework.</div>
@@ -473,6 +504,8 @@ output for that video.</p>
   <tr><td>ESM Items FINAL.xlsx</td><td>WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx</td></tr>
   <tr><td>Companion App Questions_final.xlsx</td><td>WP6 Digital Integrations and Data Operations/Awareness Mobile App/Translations/Questionnaires/Companion App Questions_final.xlsx</td></tr>
   <tr><td>SMILE Technical Specifications SAMF</td><td>WP2 Requirements, Specifications and Engagement of Stakeholders/SMILE Technical Specifications_SAMF.docx</td></tr>
+  <tr><td>Facial Action Coding System</td><td>Ekman and Friesen 1978, revised 2002, external reference</td></tr>
+  <tr><td>OpenFace Action Units documentation</td><td>github.com/TadasBaltrusaitis/OpenFace/wiki/Action-Units, external reference</td></tr>
   <tr><td>D1.3 Data Management Plan V2.0</td><td>WP1 Coordination and Project Management/Task T1.3 Open Science and Data Management/SMILE Project D1.3 DMP V2.0 FINAL.docx</td></tr>
 </table>
 
