@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMILE Study Data Explorer</title>
+<style>
+  :root {
+    --bg: #0a0d13;
+    --bg-2: #0e1219;
+    --panel: #121722;
+    --panel-2: #171d2a;
+    --line: #222a3a;
+    --line-soft: #1a2130;
+    --text: #ccd3e0;
+    --bright: #eef2f8;
+    --dim: #6d7688;
+    --faint: #454e60;
+    --amber: #ffb454;
+    /* categorical kind palette - validated (dataviz six checks, dark surface #0a0d13):
+       adjacency order game, quest, video, esm, mrast */
+    --game: #3987e5;
+    --quest: #d95926;
+    --video: #199e70;
+    --esm: #c98500;
+    --mrast: #d55181;
+    --danger: #ff6b6b;
+    --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", "SF Mono", ui-monospace, Consolas, "DejaVu Sans Mono", monospace;
+    --serif: "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(255,255,255,0.012) 2px 4px);
+    z-index: 999;
+  }
+  ::selection { background: rgba(255,180,84,.25); }
+
+  /* ---------- layout ---------- */
+  #app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+  header {
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--bg-2), var(--bg));
+  }
+  header h1 {
+    font-family: var(--serif);
+    font-size: 17px; font-weight: 600;
+    color: var(--bright);
+    letter-spacing: .02em;
+  }
+  header h1 .mark { color: var(--amber); }
+  header .tagline { color: var(--dim); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  header .spacer { flex: 1; }
+  header .stats { color: var(--dim); font-size: 11px; }
+  header .stats b { color: var(--text); font-weight: 600; }
+
+  #main { display: grid; grid-template-columns: 280px 320px 1fr; min-height: 0; }
+  .rail {
+    border-right: 1px solid var(--line);
+    background: var(--bg-2);
+    display: flex; flex-direction: column;
+    min-height: 0;
+  }
+  .rail-head {
+    padding: 10px 14px 8px;
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--dim);
+    border-bottom: 1px solid var(--line-soft);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .rail-head .count { margin-left: auto; color: var(--faint); }
+  .rail-body { overflow-y: auto; flex: 1; min-height: 0; padding: 6px; }
+
+  /* ---------- study cards ---------- */
+  .study {
+    width: 100%; text-align: left;
+    background: transparent; border: 1px solid transparent;
+    border-radius: 6px; padding: 9px 11px; margin-bottom: 4px;
+    color: var(--text); font: inherit; cursor: pointer;
+    display: block;
+  }
+  .study:hover { background: var(--panel); }
+  .study.active { background: var(--panel-2); border-color: var(--line); }
+  .study .country {
+    font-size: 10px; letter-spacing: .16em; color: var(--amber);
+    text-transform: uppercase;
+  }
+  .study .org { font-family: var(--serif); font-size: 15px; color: var(--bright); }
+  .study .meta { color: var(--dim); font-size: 11px; margin-top: 2px; }
+  .demo-bar.zero { background: var(--faint); }
+  .demo-bar.done { background: var(--video); }
+
+  /* ---------- participant rows ---------- */
+  .pt {
+    width: 100%; text-align: left;
+    background: transparent; border: 1px solid transparent;
+    border-radius: 6px; padding: 8px 11px; margin-bottom: 3px;
+    color: var(--text); font: inherit; cursor: pointer; display: block;
+  }
+  .pt:hover { background: var(--panel); }
+  .pt.active { background: var(--panel-2); border-color: var(--line); }
+  .pt .name { color: var(--bright); }
+  .pt .sub { color: var(--dim); font-size: 11px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .pt .sub .n { color: var(--faint); }
+  .pt .mod {
+    color: var(--amber);
+    border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+    border-radius: 4px; padding: 0 5px; font-size: 10px;
+  }
+  .pt .warn {
+    color: var(--danger);
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+    border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: bold;
+  }
+  .pt .dots { margin-top: 4px; display: flex; gap: 3px; }
+  .dot { width: 7px; height: 7px; border-radius: 2px; opacity: .9; }
+
+  /* ---------- timeline pane ---------- */
+  #timeline-pane { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  #pt-header {
+    padding: 14px 22px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+  }
+  #pt-header .who { font-family: var(--serif); font-size: 20px; color: var(--bright); }
+  #pt-header .who .id { color: var(--faint); font-family: var(--mono); font-size: 11px; margin-left: 10px; }
+  #pt-header .facts { color: var(--dim); font-size: 11px; margin-top: 3px; display: flex; gap: 18px; flex-wrap: wrap; }
+  #pt-header .facts b { color: var(--text); font-weight: 600; }
+  #pt-header .warnfact {
+    color: var(--danger);
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+    border-radius: 4px; padding: 0 6px;
+  }
+  #pt-header .raw { margin-top: 8px; }
+  #pt-header .raw summary {
+    display: inline-block; cursor: pointer;
+    color: var(--dim); font-size: 11px;
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px;
+  }
+  #pt-header .raw pre {
+    margin-top: 6px; max-height: 260px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--line-soft); border-radius: 5px;
+    padding: 8px 10px; font-size: 11px;
+  }
+  .demo { display: flex; gap: 40px; margin-top: 12px; flex-wrap: wrap; }
+  .demo-title { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
+  .demo-row { display: flex; align-items: center; gap: 8px; font-size: 11px; padding: 1px 0; }
+  .demo-key { color: var(--text); min-width: 74px; }
+  .demo-bar { display: inline-block; height: 9px; border-radius: 2px; background: var(--amber); opacity: .75; }
+  .demo-n { color: var(--faint); }
+
+  #filters {
+    display: flex; gap: 6px; align-items: center;
+    padding: 8px 22px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--bg-2);
+    flex-wrap: wrap;
+  }
+  .chip {
+    font: inherit; font-size: 11px;
+    border: 1px solid var(--line); border-radius: 999px;
+    background: transparent; color: var(--dim);
+    padding: 3px 11px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip .swatch { width: 8px; height: 8px; border-radius: 2px; }
+  .chip.on { color: var(--bright); background: var(--panel-2); }
+  .chip .n { color: var(--faint); }
+  #search {
+    margin-left: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    color: var(--text); font: inherit; font-size: 12px;
+    padding: 4px 10px; width: 220px;
+  }
+  #search:focus { outline: 1px solid var(--amber); outline-offset: 0; }
+
+  /* ---------- zoomable strip ---------- */
+  #strip-wrap {
+    position: relative;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+    padding: 4px 22px 2px;
+    user-select: none;
+  }
+  #strip { display: block; width: 100%; height: 132px; cursor: crosshair; touch-action: none; }
+  #strip-tip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px;
+    padding: 4px 9px; font-size: 11px; color: var(--text);
+    white-space: nowrap; z-index: 20;
+    box-shadow: 0 4px 16px rgba(0,0,0,.5);
+  }
+  #strip-tip .k { color: var(--dim); }
+  #strip-hint { position: absolute; right: 26px; top: 6px; font-size: 10px; color: var(--faint); }
+
+  #timeline { overflow-y: auto; flex: 1; min-height: 0; padding: 10px 22px 60px; }
+
+  .day {
+    position: sticky; top: 0; z-index: 5;
+    background: linear-gradient(180deg, var(--bg) 75%, transparent);
+    padding: 12px 0 6px;
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--amber);
+  }
+  .day .dow { color: var(--dim); }
+  .day::after { content: ""; display: block; margin-top: 5px; border-bottom: 1px dashed var(--line); }
+
+  .phase {
+    margin: 18px 0 2px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--amber);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--bright);
+    font-family: var(--serif); font-size: 14px;
+  }
+  .phase .tag {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+    color: var(--amber);
+    border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+    border-radius: 4px; padding: 1px 6px; margin-right: 8px;
+    vertical-align: 2px;
+  }
+
+  .ev { display: block; padding: 5px 0; scroll-margin-top: 46px; }
+  .ev + .ev { border-top: 1px solid var(--line-soft); }
+  .ev.selected { background: color-mix(in srgb, var(--c, #888) 7%, transparent); border-radius: 6px; }
+  .ev summary {
+    display: grid;
+    grid-template-columns: 52px 14px 1fr;
+    gap: 0 12px;
+    list-style: none; cursor: pointer;
+  }
+  .ev summary::-webkit-details-marker { display: none; }
+  .ev summary::marker { content: ""; }
+  .ev .t { color: var(--faint); font-size: 11px; padding-top: 3px; text-align: right; }
+  .ev .rail-mark { position: relative; }
+  .ev .rail-mark::before {
+    content: ""; position: absolute; left: 6px; top: -10px; bottom: -10px;
+    border-left: 1px solid var(--line-soft);
+  }
+  .ev .rail-mark .pip {
+    position: absolute; left: 2px; top: 7px;
+    width: 9px; height: 9px; border-radius: 2px;
+    background: var(--c, var(--dim));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--c, transparent) 45%, transparent);
+  }
+  .ev .head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .ev .kind {
+    font-size: 9px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--c, var(--dim));
+  }
+  .ev .title { color: var(--bright); }
+  .ev .val {
+    color: var(--c, var(--text));
+    background: color-mix(in srgb, var(--c, #888) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--c, #888) 30%, transparent);
+    border-radius: 4px; padding: 0 7px; font-size: 12px;
+  }
+  .ev .note { color: var(--dim); font-size: 11px; }
+  .ev .detail {
+    margin: 7px 0 8px 78px;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel);
+    padding: 10px 12px;
+    font-size: 12px;
+    overflow-x: auto;
+  }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; }
+  .kv .k { color: var(--dim); white-space: nowrap; }
+  .kv .v { color: var(--text); word-break: break-word; }
+  .about {
+    margin-top: 9px; padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    color: var(--dim); font-size: 11.5px;
+  }
+  .about .lead { color: var(--text); }
+  .about .si { color: var(--bright); background: var(--panel-2); border-radius: 4px; padding: 0 6px; }
+  .about .refs { margin-top: 5px; }
+  .about .refs .ref { display: block; color: var(--faint); }
+  .about .refs .ref b { color: var(--dim); font-weight: 600; }
+  .raw { margin-top: 9px; }
+  .raw summary {
+    display: inline-block; cursor: pointer;
+    color: var(--dim); font-size: 11px;
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px;
+  }
+  .raw summary:hover { color: var(--bright); }
+  .raw pre {
+    margin-top: 6px; max-height: 320px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--line-soft); border-radius: 5px;
+    padding: 8px 10px; font-size: 11px; color: var(--text);
+  }
+  table.items { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  table.items td, table.items th {
+    text-align: left; padding: 2px 12px 2px 0;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top; font-weight: normal;
+  }
+  table.items th { color: var(--dim); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  table.items td.num { text-align: right; color: var(--bright); }
+
+  /* ---------- landing ---------- */
+  #landing {
+    grid-column: 1 / -1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; padding: 40px; text-align: center;
+  }
+  #landing .glyph { font-size: 40px; color: var(--amber); font-family: var(--serif); }
+  #landing h2 { font-family: var(--serif); font-size: 26px; color: var(--bright); font-weight: 600; }
+  #landing p { color: var(--dim); max-width: 520px; }
+  #drop {
+    border: 1px dashed var(--line); border-radius: 10px;
+    padding: 34px 60px; color: var(--dim); cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over { border-color: var(--amber); background: var(--panel); color: var(--text); }
+  #drop b { color: var(--amber); }
+  #landing .hint { font-size: 11px; color: var(--faint); }
+  .placeholder { padding: 30px 20px; color: var(--faint); text-align: center; }
+  #load-report { font-size: 11px; color: var(--faint); max-width: 600px; }
+  #load-report .bad { color: var(--danger); }
+
+  button:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 1px solid var(--amber); outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ev { animation: rise .18s ease both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; } }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="mark">SMILE</span> Study Data Explorer</h1>
+    <span class="tagline">study file &rarr; participant &rarr; event timeline</span>
+    <span class="spacer"></span>
+    <span class="stats" id="global-stats"></span>
+  </header>
+  <div id="main">
+    <div id="landing">
+      <div class="glyph">&sect;</div>
+      <h2>Open a data folder</h2>
+      <p>Pick any folder containing study exports - it is scanned recursively and
+         files are recognized by content. Everything is parsed locally in your
+         browser; nothing leaves this machine.</p>
+      <div id="drop" role="button" tabindex="0">
+        Drop the folder here or <b>click to browse</b>
+        <input type="file" id="folder-input" webkitdirectory multiple hidden>
+      </div>
+      <div class="hint">Folder structure does not matter - country and site are read
+        from each file's organization info.</div>
+      <div id="load-report"></div>
+    </div>
+
+    <div class="rail" id="studies-rail" hidden>
+      <div class="rail-head">Study files <span class="count" id="studies-count"></span></div>
+      <div class="rail-body" id="studies-list"></div>
+    </div>
+    <div class="rail" id="pts-rail" hidden>
+      <div class="rail-head">Participants <span class="count" id="pts-count"></span></div>
+      <div class="rail-body" id="pts-list"><div class="placeholder">Select a study file</div></div>
+    </div>
+    <div id="timeline-pane" hidden>
+      <div id="pt-header"><div class="placeholder">Select a participant</div></div>
+      <div id="filters" hidden></div>
+      <div id="strip-wrap" hidden>
+        <canvas id="strip"></canvas>
+        <div id="strip-tip"></div>
+        <div id="strip-hint">scroll = zoom &middot; drag = pan &middot; double-click = reset</div>
+      </div>
+      <div id="timeline"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================== knowledge base ==============================
+   Semantics compiled from: the SMILE Game Measurement Codebook (derived from the
+   smile-game source), the JSON Schema in this repo, and the SMILE deliverables
+   in Nextcloud. References are attached per data kind / measurement below.     */
+
+const NC = "Nextcloud/2023 - SMILE/05 - Workpackages/";
+const REFS = {
+  codebook: { label: "SMILE Game Measurement Codebook", path: "smile-game repo: SMILE-Measurements-Codebook.md" },
+  schema:   { label: "Export JSON Schema", path: "smile-data repo: BEL_ST-Study-Data.schema.json" },
+  d42: { label: "D4.2 Gamification Framework v2.0", path: NC + "WP4 Gamified scenarios/Task 4.2/D4.2 SMILE Gamification Framework v2.0.docx" },
+  d43: { label: "D4.3 Middleware, rewarding & interim dataset (88 observable-cue variables)", path: NC + "WP4 Gamified scenarios/Task 4.6/Deliverable D4.3/D4.3 SMILE-1.docx" },
+  d51: { label: "D5.1 Design and architecture of the platforms (SAMF / MRAST)", path: NC + "WP5 Advanced tools and open knowledge platform/Deliverables/D5.1/D5.1 Design and architecture of the platforms_FINAL.docx" },
+  d61: { label: "D6.1 Data Models, Interoperability, Ontology (FHIR data model)", path: NC + "WP6 Digital Integrations and Data Operations/Deliverables/Final/D6.1 Data Models, Interoperability, Ontology.pdf" },
+  d64: { label: "D6.4 Awareness App (Companion App) Report", path: NC + "WP6 Digital Integrations and Data Operations/Deliverables/D6.4/Final/D6.4 Awareness-App-Report-And-Software-Final.docx" },
+  esm: { label: "ESM Items FINAL (item bank, 7 languages)", path: NC + "WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx" },
+  capq: { label: "Companion App Questions_final (instruments & scoring)", path: NC + "WP6 Digital Integrations and Data Operations/Awareness Mobile App/Translations/Questionnaires/Companion App Questions_final.xlsx" },
+  samf: { label: "SMILE Technical Specifications SAMF (OpenSmile / OpenFace / Stanza)", path: NC + "WP2 Requirements, Specifications and Engagement of Stakeholders/SMILE Technical Specifications_SAMF.docx" },
+  metricCollecting: { label: "MetricCollecting.xlsx (authoritative checkpoint-ID enumeration)", path: NC + "WP4 Gamified scenarios/Task 4.1/MetricCollecting.xlsx" },
+  gameTracker: { label: "Game Tracker v.2 (per-activity design: mechanisms, tasks, rewards, measures)", path: NC + "WP4 Gamified scenarios/Task 4.1/Game Tracker v.2.xlsx" },
+  moduleScripts: { label: "Module scripts 1-5 (full dialogue/scene scripts)", path: NC + "WP4 Gamified scenarios/Task 4.1/Module Scripts/" },
+};
+
+const KINDS = {
+  game:  { label: "Game", color: "var(--game)",
+    desc: "In-game measurement from the SMILE game app. One record per finished interaction that a configured metric matched; POSTed live to /api/measurements and stored as a FHIR Composition (system UM-GAME).",
+    refs: ["codebook", "d42", "metricCollecting", "gameTracker", "moduleScripts", "d61", "schema"] },
+  quest: { label: "Clinical", color: "var(--quest)",
+    desc: "Scheduled questionnaire completed in the Companion App, stored as a FHIR QuestionnaireResponse. Items pair the chosen answer label (valueString) with its numeric score (valueInteger).",
+    refs: ["capq", "d64", "d61", "schema"] },
+  video: { label: "Diary video", color: "var(--video)",
+    desc: "Weekly video diary recorded in the Companion App (FHIR DocumentReference, LOINC 34108-1). The video itself is encrypted, temporarily stored, and deleted after MRAST feature extraction - only this reference and the derived MRAST analyses remain.",
+    refs: ["d51", "d61", "schema"] },
+  esm:   { label: "ESM", color: "var(--esm)",
+    desc: "Experience-sampling prompt (beep) answered in the Companion App; five per day: morning (sleep), three core beeps (mood, context, coping), evening (adds reflective functioning). Item codes in linkId follow the ESM item bank (M1, C1-C8, AO1-AO7).",
+    refs: ["esm", "d64", "d61", "schema"] },
+  mrast: { label: "MRAST", color: "var(--mrast)",
+    desc: "Automated multimodal analysis of a diary video by MRAST (Multimodal Risk Assessment Framework, part of SAMF). Feature extraction uses OpenSmile (audio), OpenFace (face) and Stanza/NLTK/Classla (text); the video is deleted afterwards.",
+    refs: ["d43", "d51", "d61", "samf", "schema"] },
+};
+const KIND_ORDER = ["game", "quest", "video", "esm", "mrast"];
+
+/* Measurement types: gameplay meaning + SI unit (codebook sections 3 & 5). */
+const MEASUREMENT_TYPES = {
+  SpeedOfApproach:              { si: "s", desc: "Latency, not a velocity: seconds of in-game time from the start of the current story checkpoint until the player started this interaction." },
+  NumberOfApproach:             { si: "1", desc: "How many times the player approached/interacted with this target since the current story checkpoint began." },
+  DurationOfInteraction:        { si: "s", desc: "Length of the just-finished interaction (in-game seconds; the in-game clock pauses in the main menu)." },
+  IngameTimestampOfInteraction: { si: "s", desc: "Position of the interaction start on the player's never-resetting in-game playtime clock (seconds since first play)." },
+  NumberOfInteractions:         { si: "1", desc: "Count of interactions with this target (per checkpoint for creatures, lifetime for items/locations)." },
+  Playtime:                     { si: "s", desc: "Time from start to finish of the minigame/task, in in-game seconds." },
+  DurationOfSelection:          { si: "s", desc: "How long the player took to make this choice (selection start to selection end, in-game seconds)." },
+  IngameTimestampOfSelection:   { si: "s", desc: "In-game clock position when the choice was presented/started." },
+  CorrectSelection:             { si: "1", desc: "Whether the chosen option was the correct one (1 = correct, 0 = incorrect)." },
+  SelectedIndex:                { si: "1", desc: "Index of the option the player chose (dimensionless; option order is defined by the game content)." },
+  Won:                          { si: "1", desc: "Success state of the minigame/task/catch (1 = won, 0 = lost)." },
+  LookAtDuration:               { si: "s", desc: "Gaze-proxy dwell time: accumulated seconds during which a ray from the camera center hit the target's collider while the task was active." },
+  Proximity:                    { si: "m", desc: "Minimum player-to-target distance observed during the task window (Unity world units, 1 unit = 1 m)." },
+  Attempts:                     { si: "1", desc: "Trial-and-error count INSIDE one run of the activity, as reported by the activity itself - e.g. alarms triggered while sneaking, wrong codes entered. Not the same as the envelope Attempt counter." },
+  FailedAttempts:               { si: "1", desc: "Failed tries inside one run of the activity (e.g. wrong code entries)." },
+  CorrectAttempts:              { si: "1", desc: "Correct tries inside one run of the activity." },
+  IngameTimestampOfObtaining:   { si: "s", desc: "In-game clock position when the item was first picked up." },
+  DurationOfInspection:         { si: "s", desc: "How long the player inspected the creature's thought WITHOUT changing it (from catch end / interaction start to interaction end)." },
+  FeedbackPoints:               { si: "1", desc: "Psychological feedback score awarded for the response quality. Recorded only for the first completion of a minigame/task." },
+  CreditsAdjustment:            { si: "1", desc: "Change of the in-game currency (credits). Sent as a pair: the delta (named by its cause) and the resulting balance (suffix RemainingValue). Always transmitted; not configurable." },
+};
+
+/* Envelope Attempt semantics, per family (codebook: 'The Attempt field'). */
+const ATTEMPT_NOTES = {
+  Npc:      "Attempt = the how-many-th conversation with this NPC within the current story section; resets when the story reaches the next checkpoint.",
+  Item:     "Attempt = the how-many-th use of this item within the current story section; resets at the next checkpoint.",
+  Creature: "Attempt = the how-many-th engagement with this creature within the current story section; resets at the next checkpoint.",
+  Minigame: "Attempt = the how-many-th play of this minigame within the current run of the module (failure retries and voluntary replays both count); resets when the player starts the module over.",
+  Task:     "Attempt = the how-many-th pass through this scripted moment within the current run of the module; resets when the module is restarted.",
+  Dialog:   "Dialogs are not attempt-counted; Attempt is always 1.",
+  Location: "Locations are not attempt-counted; Attempt is always 1 (visit counts are a separate measurement).",
+  Credits:  "Credit changes are not attempt-counted; Attempt is always 1.",
+};
+
+const UNIT_INFO = {
+  ingameTimeTaken: { si: "s", desc: "duration in seconds of in-game playtime" },
+  ingameTimestamp: { si: "s", desc: "seconds on the never-resetting in-game playtime clock" },
+  number:          { si: "1", desc: "dimensionless count or index" },
+  boolean:         { si: "1", desc: "1 = true, 0 = false" },
+  feedbackPoints:  { si: "1", desc: "feedback score points (dimensionless)" },
+  selection:       { si: "1", desc: "index of a chosen option (selection)" },
+  change:          { si: "1", desc: "index of the option changed to" },
+  rating:          { si: "1", desc: "rating value (dimensionless)" },
+  meters:          { si: "m", desc: "distance in meters (Unity world units)" },
+};
+
+/* Game structure naming (D4.2 module narratives; ids follow
+   <Module><Level><Section><SubSection>, see smile-game Documentation/Backend.md). */
+const MODULE_NAMES = {
+  1: "Module 1 - Town Square, Hopetown (CBT psychoeducation, thoughts-feelings-behaviour)",
+  2: "Module 2 - Starfall District (self-regulation, self-efficacy, uncertainty avoidance)",
+  3: "Module 3 - Technicians' Quarters (core beliefs, stealth & decoding)",
+  4: "Module 4 - The Library (critical thinking, information discernment)",
+  5: "Module 5 - The Data Vault (social confidence, applying all skills)",
+};
+
+/* target (family|id) -> game activity ids + tracking windows,
+   generated from the game's MetricsForBackend.asset configuration. */
+const ACTIVITIES = {"Npc|all":[{"a":"11100","w":"section=HomeCustomization"},{"a":"12200","w":"checkpoint=12200"}],"Location|HomeBase":[{"a":"11201","w":"level=Level1.1"}],"Minigame|UnbeatableTask":[{"a":"11301","w":"always"}],"Npc|CafeOwner":[{"a":"12102","w":"always"}],"Creature|CafeOwner":[{"a":"12103","w":"level=Level1.2"}],"Task|CatchTutorialSelectCorrectThought":[{"a":"12104","w":"always"}],"Task|LookAtCafeOwner":[{"a":"12105","w":"always"}],"Task|DataWeaverCreaturesKnowledgeTest":[{"a":"12201","w":"section=DataWeaver"}],"Minigame|MatchThoughtsFeelingsBehaviour":[{"a":"12202","w":"always"}],"Item|DataShard1":[{"a":"13000","w":"always"}],"Task|SolveDataShardTrial":[{"a":"13100->13109","w":"level=Level1.3"}],"Minigame|Trial1CatchAndSortThoughts":[{"a":"13101","w":"level=Level1.3"}],"Minigame|Trial2HelpMusician":[{"a":"13104","w":"level=Level1.3"}],"Minigame|Trial3WeighingThoughtsWithDataWeaver":[{"a":"13108","w":"level=Level1.3"}],"Minigame|RewireCircuitBoardActivity":[{"a":"14100","w":"level=Level1.4"}],"Minigame|RewireSecondCircuitBoardActivity":[{"a":"14101","w":"level=Level1.4"}],"Minigame|AssambleEmp":[{"a":"21000","w":"level=Level2.1"}],"Item|Emp":[{"a":"21100","w":"level=Level2.1"},{"a":"31000","w":"level=Level3.1"}],"Task|ReachStarfallDistrict":[{"a":"21201","w":"checkpoint=21201"}],"Task|ChoosePath2.1WrongPath1":[{"a":"21300","w":"level=Level2.1"}],"Task|ChoosePath2.1WrongPath2":[{"a":"21300","w":"level=Level2.1"}],"Task|ChoosePath2.1CorrectPath":[{"a":"21300","w":"level=Level2.1"}],"Creature|NatAriser0":[{"a":"21302","w":"level=Level2.1"}],"Creature|NatAriser1":[{"a":"21302","w":"level=Level2.1"}],"Creature|NatAriser2":[{"a":"21302","w":"level=Level2.1"}],"Minigame|DragonBotAttack":[{"a":"21400","w":"level=Level2.1"}],"Minigame|ReprogrammingCore":[{"a":"21501","w":"level=Level2.1"}],"Minigame|ObtainCryptex":[{"a":"22000","w":"level=Level2.2"}],"Minigame|BreathingExercise":[{"a":"22102","w":"level=Level2.2"}],"Minigame|DetegoCode":[{"a":"23101","w":"level=Level2.3"}],"Task|AvoidGuardsOutside":[{"a":"31100","w":"level=Level3.1"}],"Minigame|WaveHacking":[{"a":"31101","w":"level=Level3.1"}],"Task|AvoidGuardsInside":[{"a":"31102","w":"level=Level3.1"}],"Minigame|HackingOffice":[{"a":"31103","w":"level=Level3.1"}],"Minigame|MazeRunner":[{"a":"32101","w":"level=Level3.2"}],"Minigame|MissingCodeLine":[{"a":"32103","w":"level=Level3.2"}],"Minigame|OfficeFlightFightHide":[{"a":"33100","w":"level=Level3.3"}],"Minigame|OfficeCatchThoughts":[{"a":"33402","w":"level=Level3.3"}],"Task|ReadCryptex":[{"a":"33500","w":"level=Level4.1"}],"Minigame|LibraryHackingDoor":[{"a":"41000","w":"level=Level4.1"}],"Task|Level4.1ObserveGuards":[{"a":"41101","w":"level=Level4.1"}],"Task|LibraryPathDecisionWrongPath1":[{"a":"41102","w":"level=Level4.1"}],"Task|LibraryPathDecisionWrongPath2":[{"a":"41102","w":"level=Level4.1"}],"Task|LibraryPathDecisionCorrectPath":[{"a":"41102","w":"level=Level4.1"}],"Dialog|ReasonPathChoice":[{"a":"41103","w":"level=Level4.1"}],"Dialog|MeetingBookkeeper":[{"a":"41200","w":"level=Level4.1"}],"Dialog|MeetingBookkeeperSecond":[{"a":"41200","w":"level=Level4.1"}],"Dialog|MeetingBookkeeperThird":[{"a":"41200","w":"level=Level4.1"}],"Minigame|DeactivateFirewall":[{"a":"42102","w":"level=Level4.2"}],"Task|EscapeLibrary":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalOne":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalTwo":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalThree":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalFour":[{"a":"43100","w":"level=Level4.3"}],"Minigame|BreathingExerciseLibrary":[{"a":"43100","w":"level=Level4.3"}],"Dialog|WhereIsSeraphina":[{"a":"43102","w":"level=Level4.3"}],"Minigame|DataVaultOpenCode":[{"a":"51000","w":"always"}],"Dialog|PlayerChoice":[{"a":"51400","w":"always"}],"Dialog|ChoiceReason":[{"a":"51400","w":"always"}],"Minigame|DetegoCode51000":[{"a":"51400","w":"level=Level5.1"}],"Creature|Seraphina":[{"a":"51502","w":"level=Level5.1"}],"Task|DataWielderFightSnareCodeRound0":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderFightSnareCodeRound1":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderFightSnareCodeRound2":[{"a":"52100","w":"level=Level5.2"}],"Minigame|BreathingExerciseFinalBossFight1":[{"a":"52100","w":"level=Level5.2"}],"Minigame|BreathingExerciseFinalBossFight2":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderApproach":[{"a":"52300","w":"level=Level5.2"}],"Minigame|DetegoCode52000":[{"a":"52302","w":"level=Level5.2"}],"Dialog|FeelingParty":[{"a":"53100","w":"level=Level5.3"}],"Dialog|NPCLaughing":[{"a":"53101","w":"level=Level5.3"}],"Task|RouteToParty":[{"a":"53102","w":"level=Level5.3"}],"Minigame|DetegoCodeParty":[{"a":"53103","w":"level=Level5.3"}],"Task|ExploringParty":[{"a":"54100","w":"level=Level5.4"}],"Dialog|PlayerUncomfortable":[{"a":"54101","w":"level=Level5.4"}],"Dialog|UncomfortableConversation":[{"a":"54102","w":"level=Level5.4"}],"Dialog|UncomfortableConversationSecond":[{"a":"54102","w":"level=Level5.4"}],"Dialog|UncomfortableConversationThird":[{"a":"54102","w":"level=Level5.4"}],"Minigame|DetegoCodeUncomfortableElara":[{"a":"54103","w":"level=Level5.4"}],"Minigame|DetegoCodeUncomfortablePlayer":[{"a":"54103","w":"level=Level5.4"}],"Dialog|MakeASpeechRound0":[{"a":"54105","w":"level=Level5.4"}],"Dialog|MakeASpeechRound1":[{"a":"54105","w":"level=Level5.4"}],"Dialog|MakeASpeechRound2":[{"a":"54105","w":"level=Level5.4"}],"Minigame|DetegoCodeAfterSpeechConfident":[{"a":"54106","w":"level=Level5.4"}],"Minigame|DetegoCodeAfterSpeechAvoidant":[{"a":"54106","w":"level=Level5.4"}]};
+
+/* Checkpoint/activity id -> design name, extracted from MetricCollecting.xlsx
+   (WP4 Task 4.1). Id format 12345 = Sublevel 1.2.3.45. */
+const ACTIVITY_NAMES = {"10000":"Peaceful Hopetown","11000":"Customisation of avatar","11100":"Exploration around town/NPC Interactions","11200":"Meet Seraphina and home customisation","11201":"dream sequence","11202":"Seraphina's research","11300":"Dragon chaos - in street- everyone running round","11301":"Unbeatable dragon task","11302":"Seraphina gets taken","12000":"introduction to Elara","12100":"purchase Snare code","12101":"enter cafe","12102":"Help the cafe owner","12103":"first time using snare code","12104":"changing the thought","12105":"Observe changes in cafe owner's behaviour after helping him","12200":"Observe and catch NPCs thoughts/creatures","12201":"Test knowledge of bots with Data Weaver","12202":"complete hot cross bun exercise","12204":"villain hacking the town's network","13000":"player retrieves data shard left by the villain","13100":"decode trial 1","13101":"sorting task","13102":"decode trial 2","13103":"take basket of sorted thoughts to musician NPC","13104":"encourage positive thoughts for musician NPC","13105":"decode trial 3","13106":"experiment with anxious/depressogenic thoughts","13201":"Check player's understanding of villain's malware","13202":"get rest and return home","14000":"Elara arrives at player's home","14100":"circuit board activity","14101":"circuit board test","14103":"obtaining EMP device","21000":"assemble EMP device","21100":"explore functionality of EMP","21200":"bots harming NPCs","21201":"ReachStarfallDistrict","21300":"arrive at entrance to Starfall District + choose path","21302":"Correct path -> NATs arise during journey","21303":"NPCs in distress","21400":"dragon bot attack","21500":"player's realisation","21501":"reprogram the core","22000":"obtaining the cryptex","22100":"Help NPC breathing","22101":"purchase spiro program","22102":"breathing exercise","22103":"feedback on helping NPC","23100":"purchase detego program","23101":"using detego code","23200":"Data Weaver's gift","23300":"Unlocking the Minions' Quarters","31000":"use EMP device to sneak in","31100":"avoiding guards","31101":"break in","31102":"explore minions' quaters","31103":"locate / hack minion's office","32100":"decrypt the data terminal","32101":"Maze","32102":"Technician's memory","32103":"revealing core belief","32104":"What the cryptex means","33000":"alarm blares - get out","33100":"fight, flight, or hide","33401":"hack door to get out","33402":"eradicate guards","33500":"read cryptex","41000":"Getting to the library","41100":"Entering library","41101":"Navigating the library","41102":"critical analysis of information","41103":"Justify choice of path","41200":"Meeting the bookkeeper","42000":"dragon wielder's weakness","42100":"finding out name of pet dragon","42102":"Puzzle: deactivate firewall","42200":"discovering name of the dragon","43000":"understanding DW","43100":"escape library - stealth sequence","43200":"Escape","43202":"where is Seraphina?","51000":"Entering the Data Vault","51100":"Getting to Seraphina","51200":"Handling peer pressure","51400":"Follow Elara or save Seraphina alone?","51500":"Save Seraphina","51501":"Free Seraphina from cage","51502":"Correct Seraphina's NATs","52100":"Confronting the Wielder","52200":"Final Boss Battle","52300":"Facing the Dragon Wielder","52400":"Dragon Wielder's Defeat","53000":"Celebrating Hopetown","53100":"Feelings about party","53101":"NPCs laughing","53102":"Route to party","53103":"Reframe NAT","53104":"Reframe NAT","54000":"Player to socialise","54100":"Who to approach","54101":"Handling uncomfortable social scenario","54102":"Uncomfortable conversation with NPCs","54103":"detego code","54105":"Make a speech","54106":"detego code","54108":"Finally celebrating","54200":"A New Hopetown"};
+
+function activityLabel(actId) {
+  const first = actId.match(/^\d{5}/);
+  const m = actId.match(/^(\d)(\d)(\d)(\d\d)/);
+  if (!m) return actId;
+  const name = first && ACTIVITY_NAMES[first[0]] ? ` "${ACTIVITY_NAMES[first[0]]}"` : "";
+  return `Activity ${actId}${name} = Module ${m[1]}, Level ${m[1]}.${m[2]}, Section ${m[3]}, Subsection ${m[4]}`;
+}
+
+/* Instrumented checkpoints per module (distinct activity ids in the metric config). */
+const MODULE_TOTALS = (() => {
+  const perModule = {};
+  for (const list of Object.values(ACTIVITIES)) {
+    for (const { a } of list) {
+      const id = (a.match(/^\d{5}/) || [])[0];
+      if (!id) continue;
+      (perModule[+id[0]] = perModule[+id[0]] || new Set()).add(id);
+    }
+  }
+  return Object.fromEntries(Object.entries(perModule).map(([m, s]) => [m, s.size]));
+})();
+
+function shortModuleName(m) {
+  const full = MODULE_NAMES[m] || `Module ${m}`;
+  return full.split(" (")[0];
+}
+
+function eventModule(e) {
+  if (e.kind !== "game" || !e.about || !e.about.activity) return null;
+  const id = (e.about.activity[0].a.match(/^\d{5}/) || [])[0];
+  return id ? +id[0] : null;
+}
+
+/* Distinct instrumented checkpoints seen per module + highest module reached. */
+function moduleProgress(events) {
+  const seen = {};
+  for (const e of events) {
+    const m = eventModule(e);
+    if (m == null) continue;
+    (seen[m] = seen[m] || new Set()).add(e.about.activity[0].a.match(/^\d{5}/)[0]);
+  }
+  const modules = Object.keys(seen).map(Number).sort((a, b) => a - b);
+  if (!modules.length) return null;
+  const max = modules[modules.length - 1];
+  let maxActivity = 0;
+  for (const s of Object.values(seen)) for (const id of s) maxActivity = Math.max(maxActivity, +id);
+  return {
+    max,
+    maxActivity,
+    completed: maxActivity >= 54105,
+    label: `M${max} ${seen[max].size}/${MODULE_TOTALS[max] || "?"}`,
+    perModule: modules.map(m => ({ m, seen: seen[m].size, total: MODULE_TOTALS[m] || 0 })),
+  };
+}
+
+/* Participants per progress bin: no game interaction, reached M1..M5, completed. */
+function studyHistogram(study) {
+  if (study.histogram) return study.histogram;
+  const bins = { none: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, done: 0 };
+  for (const p of study.patients) {
+    ensureEvents(p);
+    if (!p.progress) bins.none++;
+    else if (p.progress.completed) bins.done++;
+    else bins[p.progress.max]++;
+  }
+  study.histogram = bins;
+  return bins;
+}
+
+/* Time phases: Baseline until first gameplay, then one phase per module
+   (starting at the first game event of that module). */
+function computePhases(events) {
+  const starts = {};
+  for (const e of events) {
+    const m = eventModule(e);
+    if (m != null && e.when && (!starts[m] || +e.when < starts[m])) starts[m] = +e.when;
+  }
+  const phases = [{ key: "BL", label: "Baseline", t0: -Infinity }];
+  for (const m of Object.keys(starts).map(Number).sort((a, b) => a - b)) {
+    phases.push({ key: "M" + m, label: shortModuleName(m), t0: starts[m], module: m });
+  }
+  return phases;
+}
+
+function phaseOf(e, phases) {
+  const m = eventModule(e);
+  if (m != null) {
+    const p = phases.find(p => p.module === m);
+    if (p) return p;
+  }
+  if (!e.when) return phases[0];
+  let cur = phases[0];
+  for (const p of phases) if (p.t0 <= +e.when) cur = p;
+  return cur;
+}
+
+const INSTRUMENTS = {
+  "gad7":   { label: "GAD-7 (anxiety)", desc: "Generalised Anxiety Disorder 7-item scale; 7 items scored 0-3, sum 0-21 (severity cutoffs 5/10/15). Scheduled biweekly, alternating with the depression instrument; used as the anxiety outcome for ages 18-24." },
+  "phq9":   { label: "PHQ-9 (depression)", desc: "Patient Health Questionnaire, 9 items scored 0-3, sum 0-27. Depression outcome for ages 18-24." },
+  "phq9-A": { label: "PHQ-9-A (adolescent)", desc: "Adolescent version of the PHQ-9; depression outcome for ages 10-17." },
+  "brs":    { label: "BRS (resilience)", desc: "Brief Resilience Scale, 6 items." },
+  "pswq-c": { label: "PSWQ-C (worry)", desc: "Penn State Worry Questionnaire for Children, 14 items, sum 0-42 (reverse-scored items 2, 7, 9); anxiety/worry outcome for ages 10-17." },
+  "cyrm12": { label: "CYRM-12 (youth resilience)", desc: "Child and Youth Resilience Measure, 12 items." },
+  "wemwbs": { label: "WEMWBS (wellbeing)", desc: "Warwick-Edinburgh Mental Wellbeing Scale." },
+  "privacy":{ label: "Privacy concerns", desc: "Privacy-concerns questionnaire administered at baseline." },
+};
+
+/* ESM item bank: linkId -> English question + answer meaning
+   (ESM Items FINAL.xlsx, WP7; codes M1, C1-C8, AO1-AO7). */
+const ESM_MOOD = ["I feel happy.", "I feel enthusiastic.", "I feel relaxed.", "I feel content.",
+                  "I feel anxious.", "I feel irritated.", "I feel sad.", "I feel insecure."];
+const ESM_EXTRA = ["I feel lonely.", "I feel stressed."];
+const L7 = "Likert 1 (not at all) - 7 (very much)";
+const ESM_ITEMS = {
+  m1:   { q: "Sleep quality: 'I slept well last night.'", a: "Likert 1 (not at all) - 7 (very well)" },
+  c3:   { q: "Momentary quality of life: 'Right now, I feel satisfied with my life.'", a: L7 },
+  c4:   { q: "Location: 'Right now, I am...'", a: "1 at work / 2 at school-university / 3 at home / 4 at a friends' or family's house / 5 in public transport or car / 6 somewhere else outside / 7 somewhere else inside" },
+  c5:   { q: "Activity context: 'What am I doing right now?' (select many)", a: "1 working / 2 studying / 3 resting-relaxing / 4 everyday chores / 5 shopping / 6 non-active leisure / 7 active leisure / 8 on the move / 9 social interaction / 10 self-care / 11 eating-drinking" },
+  c7:   { q: "Social context: 'Who am I with?' (select many)", a: "1 alone / 2 with others physically / 3 with others online" },
+  c7_1a:{ q: "'Right now, I would rather be with others.' (asked when alone)", a: L7 },
+  c7_1b:{ q: "'Right now, I feel isolated from others.' (asked when alone)", a: L7 },
+  c7_2a:{ q: "'I am physically present with...' (select many)", a: "1 partner / 2 family / 3 friend(s) / 4 colleagues-fellow students / 5 other acquaintances / 6 unknown people" },
+  c7_3a:{ q: "'I am online with...' (select many)", a: "1 partner / 2 family / 3 friend(s) / 4 colleagues-fellow students / 5 other acquaintances / 6 unknown people" },
+  "c7_2-3b": { q: "'Right now, I would rather be alone.' (asked when with others)", a: L7 },
+  "c7_2-3c": { q: "'Right now, I feel connected to the people I am with.' (asked when with others)", a: L7 },
+  c8_0: { q: "Stress coping: 'Has anything important or stressful happened to you since the last beep?'", a: "yes/no" },
+  c8_1: { q: "'How was this event?'", a: "Likert 1 (very unpleasant) - 7 (very pleasant)" },
+  c8_2: { q: "'Thinking about the event, I think I have been aware of my thoughts.'", a: L7 },
+  c8_3: { q: "'Thinking about the event, I feel recognising my feelings was easy.'", a: L7 },
+  c8_4: { q: "'Thinking about the event, it was hard to understand other people's thoughts.'", a: L7 },
+  c8_5: { q: "'Thinking about the event, it was hard to identify other people's thoughts.'", a: L7 },
+  ao_1: { q: "Add-on AO1 emotion regulation: 'Since the last beep...' (e.g. kept calm by breathing, ruminated on feelings, talked to others, distracted, reappraised, suppressed)", a: L7 },
+  ao_2: { q: "Add-on AO2 repetitive negative thinking: 'Since the last beep...' (upsetting memories, negative future situations, paralysed by negative thoughts)", a: L7 },
+  ao_3: { q: "Add-on AO3 reflective functioning (evening only)", a: L7 },
+  ao_4: { q: "Add-on AO4 threat anticipation: 'I think that something unpleasant will happen.'", a: L7 },
+  ao_5: { q: "Add-on AO5 metacognition (around Module 4)", a: L7 },
+  ao_6: { q: "Add-on AO6 social anxiety (around Module 5)", a: L7 },
+  ao_7: { q: "Add-on AO7 self-efficacy (around Module 3)", a: L7 },
+};
+function esmItemInfo(linkId) {
+  const id = (linkId || "").toLowerCase();
+  const mood = id.match(/^c1_(\d+)$/);
+  if (mood && ESM_MOOD[+mood[1]]) return { q: "Mood: '" + ESM_MOOD[+mood[1]] + "'", a: L7 };
+  const extra = id.match(/^c2_(\d+)$/);
+  if (extra && ESM_EXTRA[+extra[1]]) return { q: "Mood (extra): '" + ESM_EXTRA[+extra[1]] + "'", a: L7 };
+  if (ESM_ITEMS[id]) return ESM_ITEMS[id];
+  const aoSub = id.match(/^(ao_\d)_(\d+)$/);
+  if (aoSub && ESM_ITEMS[aoSub[1]]) {
+    const base = ESM_ITEMS[aoSub[1]];
+    return { q: base.q + ` [statement ${+aoSub[2] + 1}]`, a: base.a };
+  }
+  return null;
+}
+
+const ESM_LABEL = {
+  esm_morning: { label: "ESM morning (sleep)", desc: "Morning prompt: sleep quality item M1 ('I slept well last night', 7-point Likert)." },
+  esm_core1:   { label: "ESM core beep 1", desc: "Core beep: momentary mood (8 adjectives, 7-point Likert), context and coping items from the ESM item bank." },
+  esm_core2:   { label: "ESM core beep 2", desc: "Core beep: momentary mood, quality of life, location, activity, social context, stress coping." },
+  esm_core3:   { label: "ESM core beep 3", desc: "Core beep: momentary mood and context items." },
+  esm_evening: { label: "ESM evening (reflective)", desc: "Evening prompt: adds reflective-functioning items (AO3) to the core set." },
+};
+
+/* ============================== parsing helpers ============================== */
+
+function parseIso(s) {
+  if (!s) return null;
+  const m = s.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?$/);
+  if (!m) { const d = new Date(s); return isNaN(d) ? null : d; }
+  const ms = m[2] ? m[2].slice(0, 3).padEnd(3, "0") : "000";
+  const d = new Date(`${m[1]}.${ms}${m[3] || ""}`);
+  return isNaN(d) ? null : d;
+}
+
+function parseGameTs(s) {
+  const m = (s || "").match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/);
+  if (!m) return null;
+  return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]);
+}
+
+function parsePythonRepr(s) {
+  if (s == null) return null;
+  const t = s.trim();
+  if (t === "None" || t === "") return null;
+  try { return JSON.parse(t); } catch (_) {}
+  try {
+    const jsonish = t
+      .replace(/\bNone\b/g, "null")
+      .replace(/\bTrue\b/g, "true")
+      .replace(/\bFalse\b/g, "false")
+      .replace(/'/g, '"');
+    return JSON.parse(jsonish);
+  } catch (_) { return { _raw: s }; }
+}
+
+function questionnaireInfo(qid) {
+  if (!qid) return { kind: "quest", label: "Questionnaire", desc: "" };
+  if (qid.startsWith("esm_")) {
+    const e = ESM_LABEL[qid] || { label: qid, desc: "ESM prompt." };
+    return { kind: "esm", label: e.label, desc: e.desc };
+  }
+  if (qid.startsWith("diary-")) {
+    return { kind: "quest", label: "Diary prompts (" + qid.replace(/-(en|de|el|es|it|pl|sl)$/, "") + ")",
+      desc: "Semi-structured question set answered alongside the weekly video diary (7 questions, per D5.1)." };
+  }
+  const m = qid.match(/^(.*)-(en|de|el|es|it|pl|sl)$/);
+  const base = m ? m[1] : qid;
+  const inst = INSTRUMENTS[base];
+  return { kind: "quest", label: inst ? inst.label : base, desc: inst ? inst.desc : "", lang: m ? m[2] : null };
+}
+
+function parseMeasurementName(name) {
+  const types = Object.keys(MEASUREMENT_TYPES);
+  for (const t of types) {
+    if (name.startsWith(t + "-")) {
+      const rest = name.slice(t.length + 1);
+      const fam = rest.match(/^(Npc|Minigame|Task|Item|Location|Dialog|Creature)-?/);
+      let family = fam ? fam[1] : (t === "CreditsAdjustment" ? "Credits" : "?");
+      let target = fam ? rest.slice(fam[0].length) : rest;
+      if (family === "Creature") target = target.replace(/^\d*Of-/, "");
+      return { type: t, family, target };
+    }
+  }
+  return { type: name, family: "?", target: "" };
+}
+
+function siUnit(unit) { return (UNIT_INFO[unit] || {}).si || ""; }
+
+function fmtValue(v, unit) {
+  if (unit === "boolean") return v === 1 ? "yes" : "no";
+  const n = Math.round(v * 100) / 100;
+  const si = siUnit(unit);
+  return si && si !== "1" ? `${n} ${si}` : String(n);
+}
+
+/* ============================== event extraction ============================== */
+
+function extractEvents(patient) {
+  const ev = [];
+  const res = patient.detailed_resources || {};
+
+  for (const entry of res.game_compositions || []) {
+    const r = entry.resource || {};
+    let env = null;
+    try { env = JSON.parse(r.section[0].code.coding[0].display); } catch (_) {}
+    const when = parseIso(r.date) || (env && parseGameTs(env.Timestamp));
+    const nm = env ? parseMeasurementName(env.MeasurementName || "") : { type: r.title, family: "?", target: "" };
+    const mt = MEASUREMENT_TYPES[nm.type];
+    const tParts = nm.target.split("-");
+    const acts = ACTIVITIES[`${nm.family}|${tParts[0]}`]
+              || ACTIVITIES[`${nm.family}|${nm.target}`]
+              || (tParts.length > 1 ? ACTIVITIES[`${nm.family}|${tParts[1]}`] : null)
+              || (nm.family === "Npc" ? ACTIVITIES["Npc|all"] : null);
+    ev.push({
+      when, kind: "game",
+      title: nm.type.replace(/([a-z])([A-Z])/g, "$1 $2"),
+      note: nm.target,
+      val: env ? fmtValue(env.MeasurementValue, env.MeasurementUnit) : "",
+      search: (env && env.MeasurementName || "") + " game " + (acts ? acts.map(x => x.a).join(" ") : ""),
+      raw: entry,
+      about: {
+        lead: mt ? mt.desc : null,
+        si: mt ? mt.si : (env ? siUnit(env.MeasurementUnit) : ""),
+        unit: env ? env.MeasurementUnit : null,
+        attempt: env ? { n: env.Attempt, note: ATTEMPT_NOTES[nm.family] || null } : null,
+        activity: acts, family: nm.family,
+        kindRefs: KINDS.game.refs,
+      },
+      detail: env ? {
+        "Measurement name": env.MeasurementName,
+        "Value": `${env.MeasurementValue} ${env.MeasurementUnit} (SI: ${siUnit(env.MeasurementUnit)}${UNIT_INFO[env.MeasurementUnit] ? ", " + UNIT_INFO[env.MeasurementUnit].desc : ""})`,
+        "Attempt": env.Attempt,
+        "Device time": env.Timestamp + " (device local, minute resolution)",
+        "Time taken": env.TimeTaken ? env.TimeTaken + " s" : "0",
+        "Session": env.SessionID,
+        "Measurement id": env.MeasurementID,
+        "Checkpoint id": env.CheckpointID === 0 ? "0 (not set on measurement records in this export)" : env.CheckpointID,
+        "SAMF status": env.SAMF_Status,
+        "FHIR id": r.id,
+      } : { "FHIR id": r.id, "Raw": "unparseable envelope" },
+    });
+  }
+
+  for (const q of res.questionnaire_responses || []) {
+    const qid = q._questionnaire && q._questionnaire.extension
+      && q._questionnaire.extension[0] && q._questionnaire.extension[0].valueString;
+    const info = questionnaireInfo(qid);
+    const when = parseIso(q.meta && q.meta.lastUpdated) || null;
+    const items = (q.item || []).filter(it => (it.text || "") !== "questionnaire_start");
+    let score = 0, scored = 0;
+    const rows = items.map(it => {
+      const label = (it.answer || []).find(a => "valueString" in a);
+      const num = (it.answer || []).find(a => "valueInteger" in a);
+      if (num) { score += num.valueInteger; scored++; }
+      const esm = info.kind === "esm" ? esmItemInfo(it.linkId) : null;
+      return {
+        q: esm ? esm.q : (it.text || it.linkId),
+        link: it.linkId,
+        a: label ? label.valueString : "",
+        n: num ? num.valueInteger : null,
+        scale: esm ? esm.a : null,
+      };
+    });
+    ev.push({
+      when, kind: info.kind,
+      title: info.label,
+      note: (info.lang ? info.lang + " " : "") + `${items.length} items`,
+      val: info.kind === "quest" && scored ? `score ${score}` : `${items.length} items`,
+      search: (qid || "") + " " + info.label + " questionnaire",
+      raw: q,
+      itemRows: rows,
+      about: { lead: info.desc || KINDS[info.kind].desc, kindRefs: KINDS[info.kind].refs },
+      detail: {
+        "Questionnaire": qid, "Response id": q.id, "Status": q.status,
+        "Subject display": q.subject && q.subject.display
+          ? `"${q.subject.display}" (anomaly: expected a patient label)` : null,
+      },
+    });
+  }
+
+  for (const d of res.document_references || []) {
+    const when = parseIso(d.date);
+    const att = d.content && d.content[0] && d.content[0].attachment || {};
+    ev.push({
+      when, kind: "video",
+      title: (d.type && d.type.text) || "Diary video",
+      note: att.contentType || "",
+      val: "recorded",
+      search: "diary video " + d.id,
+      raw: d,
+      about: { lead: KINDS.video.desc, kindRefs: KINDS.video.refs },
+      detail: {
+        "Document id": d.id,
+        "Status": d.status,
+        "Type": d.type && d.type.coding && d.type.coding[0]
+          ? `${d.type.coding[0].display || ""} (LOINC ${d.type.coding[0].code})` : null,
+        "Attachment title": att.title,
+        "Content type": att.contentType,
+        "Storage id": att.url,
+      },
+    });
+  }
+
+  const MRAST_PIPELINE = {
+    "UM-VISUAL":   { label: "Visual features (facial expression, C1-C13)",
+      desc: "The 38 visual-cue variables of the SMILE dataset: emotion frame percentages (C1) and intensities (C2, OpenFace 0-5 scale), neutral frames and emotion variability (C3), eyebrow movement (C4), looking down (C5), frowns (C6), head/face movement and orientation (C7), rotational energy (C8), mouth movement (C9), lip press (C10), down-angled mouth corners (C11), smiling (C12), anxiety frames (C13). Units: percentages of frames / intensity scores." },
+    "UM-SPEECH":   { label: "Speech features (acoustic/prosodic, B1-B6)",
+      desc: "The 26 speech-cue variables (per D6.1 Table 18): speech rate B1 (words/s), engagement B2 (formant means F1-F4 in Hz, pitch and F0 mean in Hz, intensity mean in dB, jitter), voiced syllables / pauses / speaking balance (B3), articulation rate B4 (syllables/s), voice quality B5 (jitter, shimmer, harmonics-to-noise ratio), monotonous-speech durations B6 (s)." },
+    "UM-FEATURES": { label: "Linguistic features (transcript, A1-A6)",
+      desc: "The 24 linguistic-cue variables from the diary transcript: first-person pronoun use (A1), negatively valenced words and per-sentence sentiment (A2), explicit depression mentions (A3), absolutist words (A4), past focus (A5), syntactic and lexical complexity (A61/A62); plus total_videos and a 'depressive' classification flag. Units: percentages / normalized word counts." },
+    "UM-AUS":      { label: "Facial action units (per frame)",
+      desc: "Per-frame FACS facial action units extracted with OpenFace: AUxx_r = regression intensity (0-5), AUxx_c = binary presence (0/1), with frame number and timestamp (s)." },
+    "UM-SYMPTOMS": { label: "Symptom extraction",
+      desc: "Symptoms estimated from the extracted observable cues (SAMF pipeline). A payload of 'None' means the analysis produced no result." },
+    "UM-LLM":      { label: "LLM analysis",
+      desc: "LLM-based analysis of the diary. Not described in the SMILE deliverables (newer than the documentation); payloads observed so far are 'None'." },
+  };
+
+  for (const entry of res.other_compositions || []) {
+    const r = entry.resource || {};
+    const coding = r.section && r.section[0] && r.section[0].code.coding[0] || {};
+    const sys = coding.system || "?";
+    const pipe = MRAST_PIPELINE[sys] || { label: sys, desc: KINDS.mrast.desc };
+    const payload = parsePythonRepr(coding.display);
+    const when = parseIso(r.date);
+    const sourceVideo = r.author && r.author[0] && r.author[0].display;
+    let val, note;
+    if (payload == null) { val = "no result"; note = "analysis returned None"; }
+    else if (payload._raw) { val = "unparsed"; note = "payload could not be parsed"; }
+    else {
+      const flat = payload.Visual || payload.Speech || payload;
+      if (Array.isArray(flat.aus)) { val = flat.aus.length + " frames"; note = "action-unit time series"; }
+      else { val = Object.keys(flat).length + " features"; note = ""; }
+    }
+    ev.push({
+      when, kind: "mrast",
+      title: pipe.label,
+      note: note || (sourceVideo ? "from " + sourceVideo : ""),
+      val,
+      search: sys + " mrast " + (sourceVideo || ""),
+      raw: entry,
+      mrastPayload: payload,
+      about: { lead: pipe.desc, kindRefs: KINDS.mrast.refs },
+      detail: { "Pipeline": sys, "Composition id": r.id, "Source video": sourceVideo },
+    });
+  }
+
+  ev.sort((a, b) => (a.when || 0) - (b.when || 0));
+  ev.forEach((e, i) => e.idx = i);
+  return ev;
+}
+
+/* ============================== state & loading ============================== */
+
+const state = {
+  studies: [],
+  activeStudy: null,
+  activePatient: null,
+  filters: new Set(KIND_ORDER),
+  search: "",
+  ascending: true,
+  selectedIdx: null,
+};
+
+function looksLikeExport(json) {
+  return json && typeof json === "object" && json.organization_info && Array.isArray(json.patients);
+}
+
+async function ingestFiles(files) {
+  const report = [];
+  const seen = new Set(state.studies.map(s => s.dedupeKey));
+  for (const f of files) {
+    if (!f.name.toLowerCase().endsWith(".json")) continue;
+    let json;
+    try { json = JSON.parse(await f.text()); }
+    catch (e) { report.push({ bad: true, msg: `${f.name}: not valid JSON` }); continue; }
+    if (!looksLikeExport(json)) { report.push({ bad: true, msg: `${f.name}: skipped (not a study export)` }); continue; }
+    const path = f.webkitRelativePath || f.name;
+    const country = json.organization_info.country || "unknown";
+    const dedupeKey = (json.organization_info.name || "?") + "|" + (json.request_timestamp || f.name);
+    if (seen.has(dedupeKey)) { report.push({ msg: `${f.name}: duplicate of an already loaded export, skipped` }); continue; }
+    seen.add(dedupeKey);
+    state.studies.push({
+      key: path, country, fileName: f.name, data: json, dedupeKey,
+      patients: json.patients.map(p => ({
+        raw: p,
+        id: p.patient_basic_info.patient_id,
+        name: p.patient_basic_info.patient_name,
+        gender: p.patient_basic_info.gender,
+        lang: p.patient_basic_info.communication_language,
+        counts: p.resource_summary,
+        events: null,
+      })),
+    });
+    report.push({ msg: `${f.name}: loaded (${json.patients.length} participants, ${json.organization_info.name})` });
+  }
+  state.studies.sort((a, b) => a.country.localeCompare(b.country) || a.fileName.localeCompare(b.fileName));
+  return report;
+}
+
+function entryToFiles(entry) {
+  return new Promise(resolve => {
+    if (entry.isFile) { entry.file(f => resolve([f]), () => resolve([])); }
+    else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      const readBatch = () => reader.readEntries(async entries => {
+        if (!entries.length) { resolve(all); return; }
+        for (const e of entries) {
+          const fs = await entryToFiles(e);
+          for (const f of fs) {
+            if (!f.webkitRelativePath) {
+              Object.defineProperty(f, "webkitRelativePath", { value: entry.fullPath.slice(1) + "/" + f.name });
+            }
+            all.push(f);
+          }
+        }
+        readBatch();
+      }, () => resolve(all));
+      readBatch();
+    } else resolve([]);
+  });
+}
+
+/* ============================== rendering ============================== */
+
+const $ = sel => document.querySelector(sel);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+function ensureEvents(p) {
+  if (!p.events) {
+    p.events = extractEvents(p.raw);
+    p.phases = computePhases(p.events);
+    p.progress = moduleProgress(p.events);
+    p.kindCounts = {};
+    for (const e of p.events) p.kindCounts[e.kind] = (p.kindCounts[e.kind] || 0) + 1;
+    const kc = p.kindCounts, rs = p.counts;
+    const mismatches = [];
+    const expect = [
+      ["game measurements", kc.game || 0, rs.game_compositions_count],
+      ["questionnaires", (kc.quest || 0) + (kc.esm || 0), rs.questionnaire_responses_count],
+      ["diary videos", kc.video || 0, rs.document_references_count],
+      ["MRAST analyses", kc.mrast || 0, rs.other_compositions_count],
+    ];
+    for (const [label, actual, summary] of expect) {
+      if (actual !== summary) mismatches.push(`${label}: summary says ${summary}, found ${actual}`);
+    }
+    p.countMismatch = mismatches.length ? mismatches : null;
+  }
+  return p.events;
+}
+
+function computeShown() {
+  if (!state.activePatient) return [];
+  const events = ensureEvents(state.activePatient);
+  const q = state.search.trim().toLowerCase();
+  let shown = events.filter(e => state.filters.has(e.kind));
+  if (q) shown = shown.filter(e => (e.search + " " + e.title + " " + e.note).toLowerCase().includes(q));
+  return shown;
+}
+
+function renderStudies() {
+  const list = $("#studies-list");
+  list.replaceChildren();
+  for (const s of state.studies) {
+    const b = el("button", "study" + (s === state.activeStudy ? " active" : ""));
+    const info = s.data.organization_info;
+    const range = s.data.date_range || {};
+    b.append(
+      el("div", "country", s.country),
+      el("div", "org", info.name || s.fileName),
+      el("div", "meta", `${s.patients.length} participants · ${range.from || "?"} → ${range.to || "?"}`),
+      el("div", "meta", s.key),
+    );
+    b.onclick = () => { state.activeStudy = s; state.activePatient = null; state.selectedIdx = null; renderAll(); };
+    list.append(b);
+  }
+  $("#studies-count").textContent = String(state.studies.length);
+  const totalP = state.studies.reduce((n, s) => n + s.patients.length, 0);
+  $("#global-stats").innerHTML = state.studies.length
+    ? `<b>${state.studies.length}</b> study files · <b>${totalP}</b> participants` : "";
+}
+
+function kindDots(kindCounts) {
+  const wrap = el("div", "dots");
+  for (const k of KIND_ORDER) {
+    const n = kindCounts[k];
+    if (!n) continue;
+    const d = el("span", "dot");
+    d.style.background = KINDS[k].color;
+    d.title = `${KINDS[k].label}: ${n}`;
+    wrap.append(d);
+  }
+  return wrap;
+}
+
+function renderPatients() {
+  const list = $("#pts-list");
+  list.replaceChildren();
+  if (!state.activeStudy) {
+    list.append(el("div", "placeholder", "Select a study file"));
+    $("#pts-count").textContent = "";
+    return;
+  }
+  const pts = state.activeStudy.patients;
+  $("#pts-count").textContent = String(pts.length);
+  for (const p of pts) {
+    ensureEvents(p);
+    const b = el("button", "pt" + (p === state.activePatient ? " active" : ""));
+    const sub = el("div", "sub");
+    sub.append(
+      el("span", null, p.gender),
+      el("span", null, p.lang),
+      el("span", "n", `${p.counts.total_resources} records`),
+    );
+    if (p.progress) {
+      const badge = el("span", "mod", p.progress.label);
+      badge.title = "Highest module reached: distinct instrumented game checkpoints observed / "
+        + "checkpoints instrumented for that module. Lower bound - only measured checkpoints are visible.\n"
+        + p.progress.perModule.map(x => `M${x.m}: ${x.seen}/${x.total}`).join("  ");
+      sub.append(badge);
+    }
+    if (p.countMismatch) {
+      const warn = el("span", "warn", "!");
+      warn.title = "Resource summary does not match the exported resources:\n" + p.countMismatch.join("\n");
+      sub.append(warn);
+    }
+    b.append(el("div", "name", p.name), sub, kindDots(p.kindCounts));
+    b.onclick = () => { state.activePatient = p; state.selectedIdx = null; strip.resetZoom(); renderAll(); };
+    list.append(b);
+  }
+}
+
+function renderFilters(events) {
+  const bar = $("#filters");
+  bar.hidden = false;
+  bar.replaceChildren();
+  const counts = {};
+  for (const e of events) counts[e.kind] = (counts[e.kind] || 0) + 1;
+  for (const k of KIND_ORDER) {
+    const def = KINDS[k];
+    const c = el("button", "chip" + (state.filters.has(k) ? " on" : ""));
+    const sw = el("span", "swatch");
+    sw.style.background = def.color;
+    c.append(sw, el("span", "label", def.label), el("span", "n", String(counts[k] || 0)));
+    c.title = def.desc;
+    c.onclick = () => {
+      state.filters.has(k) ? state.filters.delete(k) : state.filters.add(k);
+      renderTimeline(); renderFilters(events); strip.render();
+    };
+    bar.append(c);
+  }
+  const order = el("button", "chip on");
+  order.textContent = state.ascending ? "oldest first ↓" : "newest first ↑";
+  order.onclick = () => { state.ascending = !state.ascending; renderTimeline(); renderFilters(events); };
+  bar.append(order);
+
+  const search = el("input");
+  search.id = "search";
+  search.placeholder = "filter events…";
+  search.value = state.search;
+  search.oninput = () => { state.search = search.value; renderTimeline(); strip.render(); };
+  bar.append(search);
+}
+
+function refList(refKeys) {
+  const wrap = el("div", "refs");
+  for (const key of refKeys || []) {
+    const r = REFS[key];
+    if (!r) continue;
+    const line = el("span", "ref");
+    const b = el("b", null, r.label);
+    line.append(b, document.createTextNode(" — " + r.path));
+    wrap.append(line);
+  }
+  return wrap;
+}
+
+function aboutNode(e) {
+  if (!e.about) return null;
+  const a = e.about;
+  const box = el("div", "about");
+  if (a.lead) {
+    const lead = el("div", "lead");
+    lead.append(document.createTextNode(a.lead + " "));
+    if (a.si) {
+      lead.append(document.createTextNode("SI unit: "));
+      lead.append(el("span", "si", a.si === "1" ? "1 (dimensionless)" : a.si));
+    }
+    box.append(lead);
+  }
+  if (a.attempt && a.attempt.note) {
+    box.append(el("div", null, `Attempt ${a.attempt.n}: ${a.attempt.note}`));
+  }
+  if (a.activity && a.activity.length) {
+    for (const act of a.activity) {
+      const mod = act.a.match(/^(\d)/);
+      const line = el("div", null,
+        activityLabel(act.a) + (act.w !== "always" ? ` (tracked while ${act.w})` : ""));
+      box.append(line);
+      if (mod && MODULE_NAMES[+mod[1]]) box.append(el("div", null, MODULE_NAMES[+mod[1]]));
+    }
+  }
+  box.append(refList(a.kindRefs));
+  return box;
+}
+
+/* Heatmap for the OpenFace AU time series: one row per AU intensity channel,
+   single-hue sequential brightness ramp (dark = 0, bright = 5). */
+function auHeatmap(frames, keys) {
+  const ROW = 9, LABEL_W = 58, AXIS_H = 16;
+  const wrap = el("div");
+  const canvas = el("canvas");
+  const plotW = 560;
+  const w = LABEL_W + plotW, h = keys.length * ROW + AXIS_H;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  canvas.style.width = w + "px"; canvas.style.height = h + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const tMax = frames[frames.length - 1].timestamp || frames.length / 30;
+  ctx.font = "8px monospace";
+  ctx.textBaseline = "middle";
+  for (let r = 0; r < keys.length; r++) {
+    ctx.fillStyle = "#6d7688";
+    ctx.fillText(keys[r].replace("_r", ""), 2, r * ROW + ROW / 2);
+  }
+  const colW = Math.max(1, plotW / frames.length);
+  for (let i = 0; i < frames.length; i++) {
+    const x = LABEL_W + i / frames.length * plotW;
+    for (let r = 0; r < keys.length; r++) {
+      const v = Math.max(0, Math.min(5, frames[i][keys[r]] || 0));
+      const a = v / 5;
+      ctx.fillStyle = `rgba(213, 81, 129, ${(0.08 + 0.92 * a).toFixed(3)})`;
+      if (v > 0) ctx.fillRect(x, r * ROW, Math.ceil(colW), ROW - 1);
+      else { ctx.fillStyle = "rgba(255,255,255,0.03)"; ctx.fillRect(x, r * ROW, Math.ceil(colW), ROW - 1); }
+    }
+  }
+  ctx.fillStyle = "#454e60";
+  ctx.textBaseline = "top";
+  const ticks = 6;
+  for (let i = 0; i <= ticks; i++) {
+    const x = LABEL_W + i / ticks * plotW;
+    ctx.fillText((tMax * i / ticks).toFixed(1) + "s", Math.min(x, w - 34), keys.length * ROW + 4);
+  }
+  canvas.addEventListener("mousemove", ev => {
+    const rect = canvas.getBoundingClientRect();
+    const px = ev.clientX - rect.left - LABEL_W, py = ev.clientY - rect.top;
+    if (px < 0 || py >= keys.length * ROW) { canvas.title = ""; return; }
+    const fi = Math.min(frames.length - 1, Math.max(0, Math.floor(px / plotW * frames.length)));
+    const ri = Math.floor(py / ROW);
+    const f = frames[fi];
+    canvas.title = `${keys[ri]} = ${f[keys[ri]] ?? 0} at ${f.timestamp ?? "?"}s (frame ${f.frame ?? fi})`;
+  });
+  wrap.append(canvas);
+  return wrap;
+}
+
+function detailNode(e) {
+  const box = el("div", "detail");
+  const kv = el("div", "kv");
+  for (const [k, v] of Object.entries(e.detail || {})) {
+    if (v == null || v === "") continue;
+    kv.append(el("span", "k", k), el("span", "v", String(v)));
+  }
+  box.append(kv);
+
+  if (e.itemRows && e.itemRows.length) {
+    const hasScale = e.itemRows.some(r => r.scale);
+    const t = el("table", "items");
+    t.append((() => {
+      const tr = el("tr");
+      tr.append(el("th", null, "item"), el("th", null, "answer"), el("th", null, "score"));
+      if (hasScale) tr.append(el("th", null, "answer meaning"));
+      return tr;
+    })());
+    for (const r of e.itemRows) {
+      const tr = el("tr");
+      const qCell = el("td", null, r.q);
+      if (r.link && r.q !== r.link) qCell.title = "linkId: " + r.link;
+      tr.append(qCell, el("td", null, r.a), el("td", "num", r.n == null ? "" : String(r.n)));
+      if (hasScale) tr.append(el("td", null, r.scale || ""));
+      t.append(tr);
+    }
+    box.append(t);
+  }
+
+  if (e.mrastPayload && !e.mrastPayload._raw) {
+    const flat = e.mrastPayload.Visual || e.mrastPayload.Speech || e.mrastPayload;
+    if (Array.isArray(flat.aus) && flat.aus.length) {
+      const keys = Object.keys(flat.aus[0] || {}).filter(k => k.endsWith("_r"));
+      if (keys.length) {
+        box.append(el("div", "k",
+          `Per-frame action-unit intensity, ${flat.aus.length} frames. Rows = AUs, x = time, brightness = intensity 0-5.`));
+        box.append(auHeatmap(flat.aus, keys));
+        const t = el("table", "items");
+        const hr = el("tr"); hr.append(el("th", null, "AU (intensity 0-5)"), el("th", null, "mean"), el("th", null, "max"));
+        t.append(hr);
+        for (const k of keys) {
+          const vals = flat.aus.map(f => f[k] || 0);
+          const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
+          const tr = el("tr");
+          tr.append(el("td", null, k), el("td", "num", mean.toFixed(3)), el("td", "num", Math.max(...vals).toFixed(2)));
+          t.append(tr);
+        }
+        box.append(t);
+      }
+    } else if (!Array.isArray(flat.aus)) {
+      const entries = Object.entries(flat);
+      if (entries.length) {
+        const t = el("table", "items");
+        for (const [k, v] of entries) {
+          const tr = el("tr");
+          tr.append(el("td", null, k), el("td", "num", typeof v === "number" ? String(v) : JSON.stringify(v)));
+          t.append(tr);
+        }
+        box.append(t);
+      }
+    }
+  } else if (e.mrastPayload && e.mrastPayload._raw) {
+    box.append(el("pre", null, e.mrastPayload._raw.slice(0, 4000)));
+  }
+
+  const about = aboutNode(e);
+  if (about) box.append(about);
+
+  const raw = el("details", "raw");
+  const rs = el("summary", null, "raw JSON");
+  raw.append(rs);
+  raw.addEventListener("toggle", () => {
+    if (raw.open && !raw.dataset.done) {
+      raw.dataset.done = "1";
+      raw.append(el("pre", null, JSON.stringify(e.raw, null, 2)));
+    }
+  });
+  box.append(raw);
+  return box;
+}
+
+function selectEvent(idx, { scroll = true, open = false } = {}) {
+  state.selectedIdx = idx;
+  for (const n of document.querySelectorAll(".ev.selected")) n.classList.remove("selected");
+  const row = document.querySelector(`.ev[data-idx="${idx}"]`);
+  if (row) {
+    row.classList.add("selected");
+    if (open) row.open = true;
+    if (scroll) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  strip.render();
+}
+
+function renderTimeline() {
+  const tl = $("#timeline");
+  tl.replaceChildren();
+  if (!state.activePatient) return;
+  let shown = computeShown();
+  if (!state.ascending) shown = [...shown].reverse();
+
+  if (!shown.length) {
+    tl.append(el("div", "placeholder", "No events match the current filters."));
+    return;
+  }
+
+  let curDay = "", curPhase = null;
+  const phases = state.activePatient.phases || [];
+  const dayFmt = new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "short", day: "2-digit" });
+  const dowFmt = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
+  const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+  for (const e of shown) {
+    const ph = phaseOf(e, phases);
+    if (ph && ph.key !== curPhase) {
+      curPhase = ph.key;
+      const pd = el("div", "phase");
+      pd.append(el("span", "tag", ph.key), document.createTextNode(" " + ph.label));
+      tl.append(pd);
+      curDay = "";
+    }
+    const dayKey = e.when ? e.when.toDateString() : "undated";
+    if (dayKey !== curDay) {
+      curDay = dayKey;
+      const d = el("div", "day");
+      d.append(
+        document.createTextNode(e.when ? dayFmt.format(e.when) + " " : "undated "),
+        el("span", "dow", e.when ? dowFmt.format(e.when) : ""),
+      );
+      tl.append(d);
+    }
+    const row = el("details", "ev" + (state.selectedIdx === e.idx ? " selected" : ""));
+    row.dataset.idx = e.idx;
+    row.style.setProperty("--c", KINDS[e.kind].color);
+    const sum = el("summary");
+    const t = el("div", "t", e.when ? timeFmt.format(e.when) : "--:--");
+    const mark = el("div", "rail-mark");
+    mark.append(el("span", "pip"));
+    const head = el("div", "head");
+    head.append(el("span", "kind", KINDS[e.kind].label));
+    head.append(el("span", "title", e.title));
+    if (e.val) head.append(el("span", "val", e.val));
+    if (e.note) head.append(el("span", "note", e.note));
+    sum.append(t, mark, head);
+    sum.addEventListener("click", () => selectEvent(e.idx, { scroll: false }));
+    row.append(sum, detailNode(e));
+    tl.append(row);
+  }
+}
+
+function renderStudyOverview() {
+  const h = $("#pt-header");
+  const s = state.activeStudy;
+  const info = s.data.organization_info;
+  const sum = s.data.organization_summary;
+  const totals = sum.resource_totals || {};
+  const who = el("div", "who", `${info.name} - ${info.country}`);
+  const facts = el("div", "facts");
+  const fact = (k, v) => { const n = el("span"); n.innerHTML = `${k} <b>${v}</b>`; return n; };
+  facts.append(
+    fact("organization", `${info.reference} (id ${s.data.organization_id})`),
+    fact("export generated", (s.data.request_timestamp || "?").replace("T", " ").slice(0, 16)),
+    fact("date range", `${s.data.date_range.from} → ${s.data.date_range.to}`),
+    fact("participants", sum.patient_count),
+  );
+  const totalsLine = el("div", "facts");
+  totalsLine.append(
+    fact("game", totals.game_compositions || 0),
+    fact("questionnaires", totals.questionnaire_responses || 0),
+    fact("videos", totals.document_references || 0),
+    fact("MRAST", totals.other_compositions || 0),
+    fact("total resources", totals.total_resources || 0),
+  );
+  if (sum.failed_analyses > 0) {
+    const bad = el("span", "warnfact", `failed analyses: ${sum.failed_analyses}`);
+    totalsLine.append(bad);
+  }
+  const gps = new Set(), genders = {}, langs = {};
+  for (const p of s.patients) {
+    gps.add(p.raw.patient_basic_info.general_practitioner);
+    genders[p.gender] = (genders[p.gender] || 0) + 1;
+    langs[p.lang] = (langs[p.lang] || 0) + 1;
+  }
+  const gpLine = el("div", "facts");
+  gpLine.append(fact("investigator" + (gps.size > 1 ? "s" : ""), [...gps].join(", ")));
+  const demo = el("div", "demo");
+  const barBlock = (title, rows) => {
+    const wrap = el("div", "demo-block");
+    wrap.append(el("div", "demo-title", title));
+    const max = Math.max(1, ...rows.map(r => r.v));
+    for (const r of rows) {
+      const row = el("div", "demo-row");
+      const bar = el("span", "demo-bar" + (r.cls ? " " + r.cls : ""));
+      bar.style.width = Math.max(4, Math.round(r.v / max * 120)) + "px";
+      row.append(el("span", "demo-key", r.k), bar, el("span", "demo-n", String(r.v)));
+      wrap.append(row);
+    }
+    return wrap;
+  };
+  const sorted = counts => Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v }));
+  const bins = studyHistogram(s);
+  const progressRows = [
+    { k: "no game", v: bins.none, cls: "zero" },
+    { k: "in M1", v: bins[1] }, { k: "in M2", v: bins[2] }, { k: "in M3", v: bins[3] },
+    { k: "in M4", v: bins[4] }, { k: "in M5", v: bins[5] },
+    { k: "completed", v: bins.done, cls: "done" },
+  ];
+  const progressBlock = barBlock("game progress", progressRows);
+  progressBlock.title = "Participants by furthest game progress, lower bound from measurements. "
+    + "'completed' = reached the final instrumented checkpoints of Module 5 (54105/54106).";
+  demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)), progressBlock);
+  h.append(who, facts, totalsLine, gpLine, demo);
+}
+
+function renderPtHeader() {
+  const h = $("#pt-header");
+  h.replaceChildren();
+  const p = state.activePatient;
+  if (!p) {
+    if (state.activeStudy) renderStudyOverview();
+    else h.append(el("div", "placeholder", "Select a participant"));
+    $("#filters").hidden = true;
+    $("#strip-wrap").hidden = true;
+    $("#timeline").replaceChildren();
+    return;
+  }
+  const who = el("div", "who", p.name);
+  who.append(el("span", "id", p.id));
+  const facts = el("div", "facts");
+  const ev = ensureEvents(p);
+  const dates = ev.filter(e => e.when).map(e => e.when);
+  const span = dates.length
+    ? `${dates[0].toLocaleDateString("en-GB")} → ${dates[dates.length - 1].toLocaleDateString("en-GB")}` : "n/a";
+  const c = p.counts;
+  const fact = (k, v) => { const s = el("span"); s.innerHTML = `${k} <b>${v}</b>`; return s; };
+  const kc = p.kindCounts || {};
+  facts.append(
+    fact("gender", p.gender), fact("language", p.lang),
+    fact("game", kc.game || 0),
+    fact("clinical", kc.quest || 0),
+    fact("ESM", kc.esm || 0),
+    fact("videos", kc.video || 0),
+    fact("MRAST", kc.mrast || 0),
+    fact("active", span),
+  );
+  if (p.progress) {
+    const prog = el("span");
+    prog.innerHTML = "progress " + p.progress.perModule.map(x => `<b>M${x.m} ${x.seen}/${x.total}</b>`).join(" · ");
+    prog.title = "Distinct instrumented game checkpoints observed per module (lower bound).";
+    facts.append(prog);
+  }
+  const bio = p.raw.patient_basic_info;
+  const facts2 = el("div", "facts");
+  facts2.append(
+    fact("investigator", bio.general_practitioner || "?"),
+    fact("birth date", `${bio.birth_date} (placeholder)`),
+    fact("record updated", (bio.last_updated || "?").slice(0, 10)),
+  );
+  const rawPt = el("details", "raw");
+  rawPt.append(el("summary", null, "raw patient JSON"));
+  rawPt.addEventListener("toggle", () => {
+    if (rawPt.open && !rawPt.dataset.done) {
+      rawPt.dataset.done = "1";
+      const { detailed_resources, ...rest } = p.raw;
+      rawPt.append(el("pre", null, JSON.stringify(rest, null, 2)));
+    }
+  });
+  h.append(who, facts, facts2, rawPt);
+  renderFilters(ev);
+  $("#strip-wrap").hidden = false;
+  strip.setEvents(ev, p.phases);
+}
+
+function renderAll() {
+  const loaded = state.studies.length > 0;
+  $("#landing").style.display = loaded ? "none" : "";
+  $("#studies-rail").hidden = !loaded;
+  $("#pts-rail").hidden = !loaded;
+  $("#timeline-pane").hidden = !loaded;
+  if (!loaded) return;
+  renderStudies();
+  renderPatients();
+  renderPtHeader();
+  renderTimeline();
+}
+
+/* ============================== zoomable strip ============================== */
+
+const strip = (() => {
+  const canvas = $("#strip");
+  const tip = $("#strip-tip");
+  const ctx = canvas.getContext("2d");
+  const LANE_H = 20, AXIS_H = 26, PAD_L = 86, PAD_R = 10;
+  let events = [];         // full event list of active patient
+  let phases = [];         // baseline/module phases of active patient
+  let domain = null;       // [t0, t1] ms
+  let full = null;         // full extent
+  let hover = null;        // event under cursor
+  let drag = null;
+
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  function setEvents(ev, ph) {
+    events = ev;
+    phases = ph || [];
+    const ts = ev.filter(e => e.when).map(e => +e.when);
+    if (!ts.length) { full = domain = null; render(); return; }
+    let t0 = Math.min(...ts), t1 = Math.max(...ts);
+    const pad = Math.max((t1 - t0) * 0.03, 3600e3);
+    full = [t0 - pad, t1 + pad];
+    domain = [...full];
+    render();
+  }
+  function resetZoom() { if (full) domain = [...full]; }
+
+  function xOf(t) {
+    const w = canvas.clientWidth - PAD_L - PAD_R;
+    return PAD_L + (t - domain[0]) / (domain[1] - domain[0]) * w;
+  }
+  function tOf(x) {
+    const w = canvas.clientWidth - PAD_L - PAD_R;
+    return domain[0] + (x - PAD_L) / w * (domain[1] - domain[0]);
+  }
+
+  function niceTicks() {
+    const span = domain[1] - domain[0];
+    const steps = [60e3, 300e3, 900e3, 3600e3, 3 * 3600e3, 6 * 3600e3, 12 * 3600e3,
+                   86400e3, 2 * 86400e3, 7 * 86400e3, 14 * 86400e3, 30 * 86400e3, 91 * 86400e3];
+    const step = steps.find(s => span / s <= 9) || 365 * 86400e3;
+    const ticks = [];
+    if (step >= 86400e3) {
+      const d = new Date(domain[0]);
+      d.setHours(0, 0, 0, 0);
+      const dayStep = Math.round(step / 86400e3);
+      while (+d < domain[1]) {
+        if (+d >= domain[0]) ticks.push(+d);
+        d.setDate(d.getDate() + dayStep);
+      }
+    } else {
+      let t = Math.ceil(domain[0] / step) * step;
+      for (; t < domain[1]; t += step) ticks.push(t);
+    }
+    return { ticks, step };
+  }
+
+  function tickLabel(t, step) {
+    const d = new Date(t);
+    if (step < 86400e3) return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    if (step < 30 * 86400e3) return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+    return d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  }
+
+  function shownEvents() {
+    const q = state.search.trim().toLowerCase();
+    return events.filter(e => e.when && state.filters.has(e.kind) &&
+      (!q || (e.search + " " + e.title + " " + e.note).toLowerCase().includes(q)));
+  }
+
+  function render() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr; canvas.height = h * dpr;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!domain) return;
+
+    const laneY = k => 8 + KIND_ORDER.indexOf(k) * LANE_H;
+    const bandBottom = 8 + KIND_ORDER.length * LANE_H + 4;
+
+    /* phase bands: baseline + one band per module, alternating tint */
+    for (let i = 0; i < phases.length; i++) {
+      const p = phases[i];
+      const t0 = Math.max(p.t0 === -Infinity ? domain[0] : p.t0, domain[0]);
+      const t1 = Math.min(i + 1 < phases.length ? phases[i + 1].t0 : domain[1], domain[1]);
+      if (t1 <= domain[0] || t0 >= domain[1] || t1 <= t0) continue;
+      const x0 = Math.max(xOf(t0), PAD_L), x1 = Math.min(xOf(t1), w - PAD_R);
+      if (x1 <= x0) continue;
+      if (i % 2 === 1) {
+        ctx.fillStyle = "rgba(255, 180, 84, 0.05)";
+        ctx.fillRect(x0, 2, x1 - x0, bandBottom - 2);
+      }
+      if (p.t0 !== -Infinity && x0 > PAD_L) {
+        ctx.strokeStyle = "rgba(255, 180, 84, 0.35)";
+        ctx.beginPath(); ctx.moveTo(x0, 2); ctx.lineTo(x0, bandBottom); ctx.stroke();
+      }
+      ctx.fillStyle = css("--amber");
+      ctx.font = "9px monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText(p.key, x0 + 3, 2);
+    }
+
+    /* lane labels + faint lane lines */
+    ctx.font = "10px " + css("--mono").split(",")[0].replace(/"/g, "") || "10px monospace";
+    for (const k of KIND_ORDER) {
+      const y = laneY(k);
+      ctx.fillStyle = css("--dim");
+      ctx.textBaseline = "middle";
+      ctx.fillText(KINDS[k].label, 6, y + 5);
+      ctx.strokeStyle = css("--line-soft");
+      ctx.beginPath();
+      ctx.moveTo(PAD_L, y + 5.5); ctx.lineTo(w - PAD_R, y + 5.5);
+      ctx.stroke();
+    }
+
+    /* axis */
+    const { ticks, step } = niceTicks();
+    const axisY = 8 + KIND_ORDER.length * LANE_H + 4;
+    ctx.strokeStyle = css("--line");
+    ctx.beginPath(); ctx.moveTo(PAD_L, axisY); ctx.lineTo(w - PAD_R, axisY); ctx.stroke();
+    ctx.fillStyle = css("--faint");
+    ctx.textBaseline = "top";
+    for (const t of ticks) {
+      const x = xOf(t);
+      if (x < PAD_L || x > w - PAD_R) continue;
+      ctx.strokeStyle = css("--line-soft");
+      ctx.beginPath(); ctx.moveTo(x, 14); ctx.lineTo(x, axisY); ctx.stroke();
+      ctx.fillText(tickLabel(t, step), x + 3, axisY + 4);
+    }
+
+    /* marks: 8px squares, 2px surface ring on the selected one */
+    const shown = shownEvents();
+    for (const e of shown) {
+      const x = xOf(+e.when);
+      if (x < PAD_L - 4 || x > w - PAD_R + 4) continue;
+      const y = laneY(e.kind);
+      const sel = state.selectedIdx === e.idx;
+      const hov = hover === e;
+      ctx.fillStyle = css("--" + e.kind);
+      if (sel || hov) {
+        ctx.strokeStyle = css("--bright");
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 5, y - 1, 10, 12);
+        ctx.lineWidth = 1;
+      }
+      ctx.fillRect(x - 4, y, 8, 10);
+    }
+  }
+
+  function eventAt(px, py) {
+    const shown = shownEvents();
+    let best = null, bestD = 12;
+    for (const e of shown) {
+      const x = xOf(+e.when);
+      const y = 8 + KIND_ORDER.indexOf(e.kind) * LANE_H + 5;
+      const d = Math.max(Math.abs(px - x), Math.abs(py - y));
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best;
+  }
+
+  canvas.addEventListener("wheel", e => {
+    if (!domain) return;
+    e.preventDefault();
+    const factor = Math.pow(1.0015, e.deltaY);
+    const pivot = tOf(e.offsetX);
+    let t0 = pivot - (pivot - domain[0]) * factor;
+    let t1 = pivot + (domain[1] - pivot) * factor;
+    const minSpan = 60e3;
+    if (t1 - t0 < minSpan) return;
+    t0 = Math.max(t0, full[0]); t1 = Math.min(t1, full[1]);
+    domain = [t0, t1];
+    render();
+  }, { passive: false });
+
+  canvas.addEventListener("pointerdown", e => {
+    drag = { x: e.offsetX, domain: [...domain], moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (drag) {
+      const dx = e.offsetX - drag.x;
+      if (Math.abs(dx) > 3) drag.moved = true;
+      const span = drag.domain[1] - drag.domain[0];
+      const dt = -dx / (canvas.clientWidth - PAD_L - PAD_R) * span;
+      let t0 = drag.domain[0] + dt, t1 = drag.domain[1] + dt;
+      if (t0 < full[0]) { t0 = full[0]; t1 = t0 + span; }
+      if (t1 > full[1]) { t1 = full[1]; t0 = t1 - span; }
+      domain = [t0, t1];
+      render();
+      return;
+    }
+    if (!domain) return;
+    const prev = hover;
+    hover = eventAt(e.offsetX, e.offsetY);
+    if (hover !== prev) render();
+    if (hover) {
+      const timeFmt = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+      tip.style.display = "block";
+      tip.innerHTML = "";
+      tip.append(
+        el("span", "k", timeFmt.format(hover.when) + " · " + KINDS[hover.kind].label + " · "),
+        document.createTextNode(hover.title + (hover.val ? " — " + hover.val : "")),
+      );
+      const wrap = canvas.parentElement.getBoundingClientRect();
+      const cr = canvas.getBoundingClientRect();
+      let tx = cr.left - wrap.left + e.offsetX + 12;
+      tip.style.top = (cr.top - wrap.top + e.offsetY - 30) + "px";
+      tip.style.left = Math.min(tx, wrap.width - tip.offsetWidth - 8) + "px";
+      canvas.style.cursor = "pointer";
+    } else {
+      tip.style.display = "none";
+      canvas.style.cursor = "crosshair";
+    }
+  });
+  canvas.addEventListener("pointerup", e => {
+    const wasDrag = drag && drag.moved;
+    drag = null;
+    if (!wasDrag) {
+      const target = eventAt(e.offsetX, e.offsetY);
+      if (target) selectEvent(target.idx, { scroll: true, open: true });
+    }
+  });
+  canvas.addEventListener("pointerleave", () => { hover = null; tip.style.display = "none"; render(); });
+  canvas.addEventListener("dblclick", () => { resetZoom(); render(); });
+  window.addEventListener("resize", () => render());
+
+  return { setEvents, render, resetZoom };
+})();
+
+/* ============================== wiring ============================== */
+
+const drop = $("#drop");
+const input = $("#folder-input");
+drop.onclick = () => input.click();
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") input.click(); };
+input.onchange = async () => {
+  const report = await ingestFiles([...input.files]);
+  showReport(report);
+  renderAll();
+};
+document.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+document.addEventListener("dragleave", () => drop.classList.remove("over"));
+document.addEventListener("drop", async e => {
+  e.preventDefault();
+  drop.classList.remove("over");
+  const files = [];
+  for (const item of e.dataTransfer.items) {
+    const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+    if (entry) files.push(...await entryToFiles(entry));
+    else if (item.getAsFile()) files.push(item.getAsFile());
+  }
+  const report = await ingestFiles(files);
+  showReport(report);
+  renderAll();
+});
+
+function showReport(report) {
+  const node = $("#load-report");
+  node.replaceChildren();
+  for (const r of report) node.append(el("div", r.bad ? "bad" : "", r.msg));
+}
+</script>
+</body>
+</html>
