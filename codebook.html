@@ -497,7 +497,8 @@ every beep contains every item group.</p>
 set. The dataset contains only a reference record per video: recording time, file type, and an
 opaque storage identifier. The video itself is encrypted, stored temporarily, analyzed by MRAST,
 and then deleted. It can not be retrieved from this dataset. What remains are the reference and the
-derived analysis records of section 7.</p>
+derived analysis records of section 7, joined by the video id (see "Linking diary videos to their
+analyses" in section 7).</p>
 <div class="refbox">
   <div class="rt">References for section 6</div>
   <div><b>D5.1 Design and architecture of the platforms</b>, WP5 Advanced tools and open knowledge platform/Deliverables/D5.1/, the video lifecycle.</div>
@@ -537,6 +538,25 @@ unit can occasionally disagree.</p>
   <tr><td>AU10</td><td>upper lip raiser</td><td>AU28</td><td>lip suck (presence only)</td></tr>
   <tr><td>AU12</td><td>lip corner puller (smiling)</td><td>AU45</td><td>blink</td></tr>
 </table>
+<h4 id="video-mrast-link">Linking diary videos to their analyses</h4>
+<p>Each diary video and its MRAST analyses are separate records, joined by the <b>video id</b>, a
+string of the form <code>diary-video-YYYYMMDD-HHMMSS</code>. The same id appears in three places
+that always agree:</p>
+<table class="wide">
+  <tr><th>record</th><th>field</th><th>value</th></tr>
+  <tr><td>diary video</td><td><code>id</code></td><td><code>diary-video-20251120-060751</code></td></tr>
+  <tr><td>MRAST analysis</td><td><code>author[0].display</code></td><td><code>diary-video-20251120-060751</code></td></tr>
+  <tr><td>MRAST analysis</td><td><code>section[0].entry[0].reference</code></td><td><code>DocumentReference/diary-video-20251120-060751</code></td></tr>
+</table>
+<p>So the join is <code>author.display == DocumentReference.id</code>, or the section entry
+reference with its <code>DocumentReference/</code> prefix removed. Both sides also carry the same
+<code>subject.reference</code> (the patient), which is a redundant, consistent cross-check. One
+analysed video produces <b>six analysis records</b>, one per pipeline (UM-VISUAL, UM-SPEECH,
+UM-FEATURES, UM-AUS, UM-SYMPTOMS, UM-LLM), all sharing the same video id.</p>
+<p class="note">Join on the id, never on a timestamp. The timestamp inside the video id is the
+recording time, whereas an analysis record's own id and <code>date</code> hold the analysis time,
+which can be weeks later. Not every video is analysed: a diary video can exist with no MRAST records
+at all, so treat the relationship as one video to zero-or-six analyses.</p>
 <p class="lead">Combinations of action units map to prototypical emotions (EMFACS), for example
 cheek raiser plus lip corner puller for enjoyment smiles, or inner brow raiser plus brow lowerer
 plus lip corner depressor for sadness. The emotion statistics of UM-VISUAL are built on such

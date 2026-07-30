@@ -433,7 +433,7 @@
             "additionalProperties": false,
             "required": ["display", "reference"],
             "properties": {
-              "display": { "type": "string", "description": "Id of the analyzed diary video (DocumentReference id) or analysis label." },
+              "display": { "type": "string", "description": "Join key to the diary video: the DocumentReference id (diary-video-YYYYMMDD-HHMMSS). Equals the DocumentReference.id and matches section[0].entry[0].reference with its 'DocumentReference/' prefix removed. One video yields six analysis compositions, one per pipeline, all sharing this id." },
               "reference": { "$ref": "#/$defs/patientReference" }
             }
           }
@@ -588,7 +588,7 @@
     },
     "documentReference": {
       "type": "object",
-      "description": "FHIR DocumentReference for a weekly diary video recorded by the participant in the Companion App; typed LOINC 34108-1, id 'diary-video-<timestamp>' (D6.1). The attachment url is an opaque storage id, not a fetchable URL; per D5.1/DMP the video itself is encrypted, stored only temporarily and deleted after MRAST feature extraction, so only the reference and the derived MRAST compositions remain.",
+      "description": "FHIR DocumentReference for a weekly diary video recorded by the participant in the Companion App; typed LOINC 34108-1, id 'diary-video-<timestamp>' (D6.1). The attachment url is an opaque storage id, not a fetchable URL; per D5.1/DMP the video itself is encrypted, stored only temporarily and deleted after MRAST feature extraction, so only the reference and the derived MRAST compositions remain. Join to the MRAST analyses on this DocumentReference id: it equals the MRAST composition author[0].display and appears in its section entry reference as 'DocumentReference/<id>'. A video may have zero MRAST compositions (never analysed) or six (one per pipeline). Join on the id, not on timestamps: the id timestamp is the recording time while the analysis records are timestamped at analysis time, which can be weeks later.",
       "additionalProperties": false,
       "required": ["content", "date", "id", "meta", "resourceType", "status", "subject", "type"],
       "properties": {

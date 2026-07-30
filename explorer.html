@@ -312,6 +312,21 @@
   .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; }
   .kv .k { color: var(--dim); white-space: nowrap; }
   .kv .v { color: var(--text); word-break: break-word; }
+  .xlinks { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); font-size: 11.5px; }
+  .xlabel { color: var(--dim); }
+  .xlink {
+    font: inherit; font-size: 11.5px;
+    background: color-mix(in srgb, var(--mrast) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mrast) 35%, transparent);
+    color: var(--bright); border-radius: 4px; padding: 1px 7px; cursor: pointer;
+  }
+  .xlink:hover { background: color-mix(in srgb, var(--mrast) 24%, transparent); }
+  .xnone {
+    color: var(--danger);
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+    border-radius: 4px; padding: 1px 7px;
+  }
   .about {
     margin-top: 9px; padding-top: 8px;
     border-top: 1px dashed var(--line);
@@ -914,6 +929,7 @@ function extractEvents(patient) {
       note: att.contentType || "",
       val: "recorded",
       search: "diary video " + d.id,
+      videoId: d.id,
       raw: d,
       about: { lead: KINDS.video.desc, kindRefs: KINDS.video.refs },
       detail: {
@@ -967,6 +983,7 @@ function extractEvents(patient) {
       search: sys + " mrast " + (sourceVideo || ""),
       raw: entry,
       mrastPayload: payload,
+      sourceVideo,
       about: { lead: pipe.desc, kindRefs: KINDS.mrast.refs },
       detail: { "Pipeline": sys, "Composition id": r.id, "Source video": sourceVideo },
     });
@@ -974,6 +991,20 @@ function extractEvents(patient) {
 
   ev.sort((a, b) => (a.when || 0) - (b.when || 0));
   ev.forEach((e, i) => e.idx = i);
+
+  /* Cross-link diary videos and their MRAST analyses on the video id.
+     One video has zero-or-more analyses; each analysis points back at one
+     video. See the codebook, "Linking diary videos to their analyses". */
+  const videoById = {};
+  for (const e of ev) if (e.kind === "video" && e.videoId) videoById[e.videoId] = e;
+  for (const e of ev) {
+    if (e.kind === "mrast" && e.sourceVideo) {
+      const v = videoById[e.sourceVideo];
+      if (v) { (v.analyses = v.analyses || []).push(e); e.videoEvent = v; }
+    }
+  }
+  for (const e of ev) if (e.kind === "video") e.analysed = !!(e.analyses && e.analyses.length);
+
   return ev;
 }
 
@@ -1309,6 +1340,39 @@ function auHeatmap(frames, keys) {
   return wrap;
 }
 
+function eventLink(text, target) {
+  const a = el("button", "xlink", text);
+  a.onclick = ev => { ev.stopPropagation(); selectEvent(target.idx, { scroll: true, open: true }); };
+  return a;
+}
+
+function crossLinkNode(e) {
+  if (e.kind === "video") {
+    const box = el("div", "xlinks");
+    if (e.analysed) {
+      box.append(el("span", "xlabel", `MRAST analyses (${e.analyses.length}): `));
+      e.analyses.forEach((a, i) => {
+        if (i) box.append(document.createTextNode("  "));
+        box.append(eventLink(a.title, a));
+      });
+    } else {
+      box.append(el("span", "xnone", "Not analysed by MRAST"));
+    }
+    return box;
+  }
+  if (e.kind === "mrast") {
+    const box = el("div", "xlinks");
+    if (e.videoEvent) {
+      box.append(el("span", "xlabel", "Source video: "),
+                 eventLink(e.sourceVideo, e.videoEvent));
+    } else if (e.sourceVideo) {
+      box.append(el("span", "xnone", `Source video ${e.sourceVideo} is not in this export`));
+    }
+    return box;
+  }
+  return null;
+}
+
 function detailNode(e) {
   const box = el("div", "detail");
   const kv = el("div", "kv");
@@ -1317,6 +1381,9 @@ function detailNode(e) {
     kv.append(el("span", "k", k), el("span", "v", String(v)));
   }
   box.append(kv);
+
+  const xlink = crossLinkNode(e);
+  if (xlink) box.append(xlink);
 
   if (e.itemRows && e.itemRows.length) {
     const hasScale = e.itemRows.some(r => r.scale);
@@ -1399,7 +1466,7 @@ function selectEvent(idx, { scroll = true, open = false } = {}) {
   if (row) {
     row.classList.add("selected");
     if (open) row.open = true;
-    if (scroll) row.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (scroll) row.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   strip.render();
 }
@@ -1738,16 +1805,39 @@ const strip = (() => {
       ctx.fillText(tickLabel(t, step), x + 3, axisY + 4);
     }
 
-    /* marks: 8px squares, 2px surface ring on the selected one */
     const shown = shownEvents();
+    const shownSet = new Set(shown);
+    const cx = e => xOf(+e.when);
+    const cy = e => laneY(e.kind) + 5;
+
+    /* connector lines: when a diary video or an MRAST analysis is selected,
+       link the video to each of its analyses (hub and spoke on the video). */
+    const sel = events.find(e => e.idx === state.selectedIdx);
+    if (sel) {
+      const hub = sel.kind === "video" ? sel : (sel.kind === "mrast" ? sel.videoEvent : null);
+      if (hub && hub.analyses && shownSet.has(hub)) {
+        ctx.strokeStyle = "rgba(213, 81, 129, 0.55)";
+        ctx.lineWidth = 1;
+        const hx = cx(hub), hy = cy(hub);
+        for (const a of hub.analyses) {
+          if (!shownSet.has(a)) continue;
+          ctx.beginPath();
+          ctx.moveTo(hx, hy);
+          ctx.lineTo(cx(a), cy(a));
+          ctx.stroke();
+        }
+      }
+    }
+
+    /* marks: 8px squares, 2px surface ring on the selected one */
     for (const e of shown) {
       const x = xOf(+e.when);
       if (x < PAD_L - 4 || x > w - PAD_R + 4) continue;
       const y = laneY(e.kind);
-      const sel = state.selectedIdx === e.idx;
+      const isSel = state.selectedIdx === e.idx;
       const hov = hover === e;
       ctx.fillStyle = css("--" + e.kind);
-      if (sel || hov) {
+      if (isSel || hov) {
         ctx.strokeStyle = css("--bright");
         ctx.lineWidth = 2;
         ctx.strokeRect(x - 5, y - 1, 10, 12);
