@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://horizonsmile.eu/schemas/study-data-export.schema.json",
   "title": "SMILE Study Data Export (per organization)",
-  "description": "Export of all study data held by the SMILE platform (HAPI FHIR R4 server behind the SMILE API middleware) for one study organization/site over a date range. Contains one entry per patient (participant) with: the raw FHIR Patient resource, per-measurement game telemetry from the SMILE game app (as FHIR Compositions wrapping the game's MeasurementsRequest envelope, see the SMILE Game Measurement Codebook and deliverable D4.2), MRAST (Multimodal Risk Assessment Framework, part of the SAMF Self-assessment and Monitoring Framework) analyses of Companion-App diary videos (visual, speech, linguistic, action-unit, symptom and LLM pipelines; deliverables D5.1, D4.3, D6.1), QuestionnaireResponses from the Companion App (clinical instruments, ESM experience sampling, diaries, consent; deliverables D6.4, D6.1, ESM Items FINAL), and DocumentReferences to recorded diary videos. The authoritative description of the underlying FHIR data model is deliverable D6.1 'Data Models, Interoperability, Ontology'. Patient identities are pseudonymous (generated names, placeholder birth dates).",
+  "description": "Export of all study data held by the SMILE platform (HAPI FHIR R4 server behind the SMILE API middleware) for one study organization/site over a date range. Contains one entry per patient (participant) with: the raw FHIR Patient resource, per-measurement game telemetry from the SMILE game app (as FHIR Compositions wrapping the game's MeasurementsRequest envelope, see the SMILE game source code under Assets/Common/Scripts/Metrics/ and deliverable D4.2), MRAST (Multimodal Risk Assessment Framework, part of the SAMF Self-assessment and Monitoring Framework) analyses of Companion-App diary videos (visual, speech, linguistic, action-unit, symptom and LLM pipelines; deliverables D5.1, D4.3, D6.1), QuestionnaireResponses from the Companion App (clinical instruments, ESM experience sampling, diaries, consent; deliverables D6.4, D6.1, ESM Items FINAL), and DocumentReferences to recorded diary videos. The authoritative description of the underlying FHIR data model is deliverable D6.1 'Data Models, Interoperability, Ontology'. Patient identities are pseudonymous (generated names, placeholder birth dates).",
   "type": "object",
   "additionalProperties": false,
   "required": ["date_range", "organization_id", "organization_info", "organization_summary", "patients", "request_timestamp"],
@@ -142,7 +142,7 @@
             },
             "game_compositions": {
               "type": "array",
-              "description": "One FHIR bundle entry per game measurement. Each measurement was POSTed by the SMILE game app to /api/measurements and stored as a Composition whose section coding display carries the original measurement envelope verbatim. Semantics of the envelope: see the SMILE Game Measurement Codebook.",
+              "description": "One FHIR bundle entry per game measurement. Each measurement was POSTed by the SMILE game app to /api/measurements and stored as a Composition whose section coding display carries the original measurement envelope verbatim. Semantics of the envelope: see the SMILE game source code, Assets/Common/Scripts/Metrics/AppMetricsManager.cs and the per-family collectors alongside it.",
               "items": { "$ref": "#/$defs/gameCompositionEntry" }
             },
             "other_compositions": {
@@ -324,7 +324,7 @@
                         "code": { "const": "UM-GAME" },
                         "display": {
                           "type": "string",
-                          "description": "JSON-encoded game measurement envelope exactly as POSTed by the game to /api/measurements, plus the server-assigned MeasurementID and a CheckpointID. Validated separately against the 'gameMeasurementEnvelope' definition. Full field semantics: SMILE Game Measurement Codebook, section 2."
+                          "description": "JSON-encoded game measurement envelope exactly as POSTed by the game to /api/measurements, plus the server-assigned MeasurementID and a CheckpointID. Validated separately against the 'gameMeasurementEnvelope' definition. Full field semantics: SMILE game source code, Assets/Backend/Scripts/Models/MeasurementsRequest.cs and Assets/Common/Scripts/Metrics/MetricUtils.cs."
                         },
                         "system": { "const": "UM-GAME" }
                       }
@@ -373,7 +373,7 @@
     },
     "gameMeasurementEnvelope": {
       "type": "object",
-      "description": "The game's measurement record (MeasurementsRequest of the SMILE game app plus server fields). One record per finished in-game interaction that a configured metric matched. See the SMILE Game Measurement Codebook for the name grammar, per-family mechanics and Attempt semantics.",
+      "description": "The game's measurement record (MeasurementsRequest of the SMILE game app plus server fields). One record per finished in-game interaction that a configured metric matched. See the SMILE game source code for the name grammar, per-family mechanics and Attempt semantics: the collectors in Assets/Common/Scripts/Metrics/ and the reported-measure list in Assets/Common/Data/MetricsForBackend.asset.",
       "additionalProperties": false,
       "required": ["UserID", "SessionID", "Attempt", "MeasurementName", "MeasurementValue", "MeasurementUnit", "Timestamp", "TimeTaken", "SAMF_Status"],
       "properties": {
@@ -513,7 +513,7 @@
     },
     "questionnaireResponse": {
       "type": "object",
-      "description": "FHIR QuestionnaireResponse from the Companion App (id pattern per D6.1: '<questionnaire>-<language>-<timestamp>'). The instrument is identified by _questionnaire.extension[0].valueString: '<instrument>-<language>' for scheduled questionnaires or 'esm_*' for experience-sampling prompts. Clinical instruments with their scoring (Companion App Questions_final.xlsx): gad7 = GAD-7 anxiety (7 items, 0-3 each, sum 0-21, severity cutoffs 5/10/15), phq9 = PHQ-9 depression (9 items, 0-3), phq9-A = PHQ-9 adolescent version (ages 10-17), brs = Brief Resilience Scale (6 items), pswq-c = Penn State Worry Questionnaire for Children (14 items, sum 0-42, reverse-scored items 2/7/9), cyrm12 = Child and Youth Resilience Measure (12 items), wemwbs = Warwick-Edinburgh Mental Wellbeing Scale, privacy = privacy-concerns questionnaire; schedule is baseline plus biweekly alternating anxiety/depression, post-test and follow-ups. Outcome scoring is age-banded: 10-17 uses PSWQ-C + PHQ-9-A, 18-24 uses GAD-7 + PHQ-9. ESM prompts fire five times daily (morning, core1, core2, core1 again, evening; ESM Items FINAL.xlsx): esm_morning = sleep quality (M1), esm_core1/2/3 = momentary mood (8 adjectives, 7-point Likert), loneliness/stress, momentary quality of life, location, activity, social context with branches, stress coping, add-on items for emotion regulation / repetitive negative thinking / threat anticipation / metacognition / social anxiety / self-efficacy, esm_evening adds reflective functioning (AO3). diary-baseline/diary-weekN = semi-structured weekly video-diary question sets (7 questions). Items pair a human-readable answer label (valueString) with its numeric score (valueInteger); leading items with text 'questionnaire_start' are administrative.",
+      "description": "FHIR QuestionnaireResponse from the Companion App (id pattern per D6.1: '<questionnaire>-<language>-<timestamp>'). The instrument is identified by _questionnaire.extension[0].valueString: '<instrument>-<language>' for scheduled questionnaires or 'esm_*' for experience-sampling prompts. Clinical instruments with their scoring (Companion App Questions_final.xlsx): gad7 = GAD-7 anxiety (7 items, 0-3 each, sum 0-21, severity cutoffs 5/10/15), phq9 = PHQ-9 depression (9 items, 0-3), phq9-A = PHQ-9 adolescent version (ages 10-17), brs = Brief Resilience Scale (6 items), pswq-c = Penn State Worry Questionnaire for Children (14 items, sum 0-42, reverse-scored items 2/7/9), cyrm12 = Child and Youth Resilience Measure (12 items), wemwbs = Warwick-Edinburgh Mental Wellbeing Scale, ccas-s = Climate Change Anxiety Scale short form, privacy = privacy-concerns questionnaire. Acceptance and user experience instruments exist in a game and a Companion App variant and carry the suffixes _game and _comp: utaut2_* = UTAUT2 technology acceptance, ueq_s_* = User Experience Questionnaire short form (8 semantic differential pairs), sus_* = System Usability Scale (10 items), useq_* = User Satisfaction Evaluation Questionnaire (6 items). Which instruments occur in a given export depends on the study phase reached and on whether optional instruments were used; schedule is baseline plus biweekly alternating anxiety/depression, post-test and follow-ups. Outcome scoring is age-banded: 10-17 uses PSWQ-C + PHQ-9-A, 18-24 uses GAD-7 + PHQ-9. ESM prompts fire five times daily (morning, core1, core2, core1 again, evening; ESM Items FINAL.xlsx): esm_morning = sleep quality (M1), esm_core1/2/3 = momentary mood (8 adjectives, 7-point Likert), loneliness/stress, momentary quality of life, location, activity, social context with branches, stress coping, add-on items for emotion regulation / repetitive negative thinking / threat anticipation / metacognition / social anxiety / self-efficacy, esm_evening adds reflective functioning (AO3). diary-baseline/diary-weekN = semi-structured weekly video-diary question sets (7 questions). Items pair a human-readable answer label (valueString) with its numeric score (valueInteger); leading items with text 'questionnaire_start' are administrative.",
       "additionalProperties": false,
       "required": ["id", "item", "meta", "resourceType", "status", "subject"],
       "properties": {
@@ -533,8 +533,8 @@
                   "url": { "type": "string", "description": "FHIR server URL of the Questionnaire definition." },
                   "valueString": {
                     "type": "string",
-                    "description": "Questionnaire identifier, '<instrument>-<lang>' or 'esm_<slot>'.",
-                    "pattern": "^(esm_[a-z0-9]+|[a-zA-Z0-9-]+-(en|de|el|es|it|pl|sl))$"
+                    "description": "Questionnaire identifier. Usual forms are '<instrument>-<lang>' for questionnaires that are translated, 'esm_<slot>' for experience sampling prompts, and '<instrument>_game' or '<instrument>_comp' for the acceptance and user experience instruments. Separator characters and letter case are not used consistently across the project: the schedule workbooks write pswqc, phq9a, ueqs-game and utaut2-app where the data writes pswq-c, phq9-A, ueq_s_game and utaut2_comp. Consumers should normalize identifiers rather than match them literally.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
                   }
                 }
               }

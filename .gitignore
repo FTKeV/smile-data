@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Derived copies of exports. The canonical files live in dummy-data/;
+# pretty printed or reformatted duplicates are regenerable and should not
+# be committed, since each one doubles the repository weight.
+*.pretty.json
+
+# Generator output written outside dummy-data/
+/*-Study-Data-synthetic.json
+
+# Editors and tooling
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini

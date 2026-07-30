@@ -193,7 +193,7 @@ the diary videos, not direct participant input.</p>
   <div class="rt">Authoritative sources</div>
   <div><b>D6.1 Data Models, Interoperability, Ontology</b> describes the underlying FHIR data model.</div>
   <div><b>BEL_ST-Study-Data.schema.json</b>, distributed alongside the exported datasets, is the machine readable schema of this export format with the same semantics embedded.</div>
-  <div><b>SMILE Game Measurement Codebook</b> (smile-game repository) documents the game side in full technical depth.</div>
+  <div><b>SMILE game source code</b> (smile-game repository) is the primary source for the game side: the measurement collectors in Assets/Common/Scripts/Metrics/, the record definitions in Assets/Backend/Scripts/Models/, and the list of measurements actually reported in Assets/Common/Data/MetricsForBackend.asset.</div>
 </div>
 
 <h2 id="structure">2. Top-level structure</h2>
@@ -355,7 +355,7 @@ recorded when the surrounding exercise or conversation finishes.</p>
 
 <div class="refbox">
   <div class="rt">References for section 3</div>
-  <div><b>SMILE Game Measurement Codebook</b>, smile-game repository, full technical detail per measure.</div>
+  <div><b>SMILE game source code</b>, smile-game repository: Assets/Common/Scripts/Metrics/ for how each measure is obtained and when it is sent, Assets/Common/Data/MetricsForBackend.asset for which measures are reported and at which checkpoint, Documentation/Backend.md for the reporting mechanism.</div>
   <div><b>D4.2 Gamification Framework v2.0</b>, WP4 Gamified scenarios/Task 4.2/, digital biomarker framework and the collected data list.</div>
   <div><b>MetricCollecting.xlsx</b>, WP4 Gamified scenarios/Task 4.1/, authoritative checkpoint enumeration.</div>
   <div><b>Game Tracker v.2.xlsx</b>, WP4 Gamified scenarios/Task 4.1/, per activity design with psychological mechanisms and rewards.</div>
@@ -363,35 +363,114 @@ recorded when the surrounding exercise or conversation finishes.</p>
   <div><b>D6.1</b>, WP6 Digital Integrations and Data Operations/Deliverables/Final/, FHIR wrapper conventions.</div>
 </div>
 
-<h2 id="clinical">4. <span class="badge b-quest">Clinical</span> Clinical questionnaires</h2>
+<h2 id="clinical">4. <span class="badge b-quest">Clinical</span> Questionnaires</h2>
 <p>Scheduled questionnaires answered in the Companion App. Each response stores, per item, the
 chosen answer label together with its numeric score. Leading rows labeled "questionnaire_start" are
 administrative and carry no clinical content. The instrument and language are encoded in the
-questionnaire identifier, for example <code>gad7-en</code>. Outcome scoring is age banded: ages 10
-to 17 use PSWQ-C and PHQ-9-A, ages 18 to 24 use GAD-7 and PHQ-9.</p>
+questionnaire identifier, for example <code>gad7-en</code>. Instruments that exist in both a game
+and a Companion App variant use the suffixes <code>_game</code> and <code>_comp</code>.</p>
+<p class="note">Identifier spellings are not consistent across the project. The schedule workbooks
+write <code>pswqc</code>, <code>phq9a</code>, <code>ueqs-game</code> and <code>utaut2-app</code>,
+while the exported data writes <code>pswq-c</code>, <code>phq9-A</code>, <code>ueq_s_game</code>
+and <code>utaut2_comp</code>. Treat separators and letter case as insignificant when matching
+identifiers, and expect the Companion App to appear as both "app" and "comp".</p>
+<p>Outcome scoring is age banded: ages 10 to 17 use PSWQ-C and PHQ-9-A, ages 18 to 24 use GAD-7
+and PHQ-9. Instruments marked optional below may be skipped by a site or a participant.</p>
+
+<h4>Clinical and outcome instruments</h4>
 <table class="wide">
-  <tr><th>instrument</th><th>content and scoring</th></tr>
-  <tr><td>gad7</td><td>GAD-7 anxiety scale. 7 items scored 0 to 3, sum 0 to 21, severity thresholds at 5, 10 and 15. Scheduled biweekly, alternating with the depression instrument.</td></tr>
-  <tr><td>phq9</td><td>PHQ-9 depression scale. 9 items scored 0 to 3, sum 0 to 27.</td></tr>
-  <tr><td>phq9-A</td><td>Adolescent version of the PHQ-9 for ages 10 to 17.</td></tr>
-  <tr><td>pswq-c</td><td>Penn State Worry Questionnaire for Children. 14 items, sum 0 to 42, items 2, 7 and 9 reverse scored.</td></tr>
-  <tr><td>brs</td><td>Brief Resilience Scale, 6 items.</td></tr>
-  <tr><td>cyrm12</td><td>Child and Youth Resilience Measure, 12 items.</td></tr>
-  <tr><td>wemwbs</td><td>Warwick-Edinburgh Mental Wellbeing Scale.</td></tr>
-  <tr><td>privacy</td><td>Privacy concerns questionnaire, administered at baseline.</td></tr>
-  <tr><td>diary-baseline, diary-weekN</td><td>Semi structured question sets, 7 questions, answered alongside the weekly video diary.</td></tr>
+  <tr><th>identifier</th><th>instrument, content and scoring</th><th>schedule</th></tr>
+  <tr><td>gad7</td><td>GAD-7 anxiety scale. 7 items scored 0 to 3, sum 0 to 21, severity thresholds at 5, 10 and 15. Anxiety outcome for ages 18 to 24. Mandatory.</td><td>baseline, then biweekly alternating with the depression instrument, post-test, follow-ups</td></tr>
+  <tr><td>phq9</td><td>PHQ-9 depression scale. 9 items scored 0 to 3, sum 0 to 27. Depression outcome for ages 18 to 24. Mandatory.</td><td>same alternating schedule</td></tr>
+  <tr><td>phq9-A</td><td>Adolescent version of the PHQ-9, depression outcome for ages 10 to 17. Mandatory.</td><td>same alternating schedule</td></tr>
+  <tr><td>pswq-c</td><td>Penn State Worry Questionnaire for Children. 14 items scored 0 never to 3 always, sum 0 to 42. Items 2, 7 and 9 are positively worded and must be reversed before summing. Anxiety and worry outcome for ages 10 to 17. Mandatory.</td><td>baseline and follow-ups</td></tr>
+  <tr><td>brs</td><td>Brief Resilience Scale, 6 items, agreement scale. Resilience outcome for ages 18 to 24. Optional.</td><td>baseline and follow-ups</td></tr>
+  <tr><td>cyrm12</td><td>Child and Youth Resilience Measure, 12 items, 1 does not describe me at all to 5 describes me a lot. Resilience outcome for ages 10 to 17. No established cutoffs, the manual suggests reporting percentages of the sum score. Optional.</td><td>baseline and follow-ups</td></tr>
+  <tr><td>wemwbs</td><td>Warwick-Edinburgh Mental Wellbeing Scale, answered from none of the time to all of the time, scored as the sum. Optional.</td><td>baseline and follow-ups</td></tr>
+  <tr><td>ccas-s</td><td>Climate Change Anxiety Scale, short form. 4 items on how often each statement is true, 1 never to 5 almost always. Scored as the sum, with bands for low, moderate, high and severe climate change anxiety. Optional.</td><td>baseline, post-test, 4 week and 16 week follow-up</td></tr>
+  <tr><td>privacy</td><td>Privacy concerns, 3 statements asked separately for the game and for the Companion App, 1 completely disagree to 5 completely agree. Reported as means and standard deviations rather than a sum. Optional.</td><td>baseline only</td></tr>
+  <tr><td>demographics</td><td>Background questions asked once at enrolment: age, sex assigned at birth, gender identity, place of residence, household size and school type. Separate versions exist for parents, teachers and clinicians, covering education, profession and teaching context.</td><td>enrolment</td></tr>
+  <tr><td>diary-baseline, diary-weekN</td><td>Semi structured question sets answered alongside the video diary. See the prompt sets below.</td><td>baseline, weekly, post-intervention</td></tr>
 </table>
+
+<h4>Diary prompt sets</h4>
+<p>The diary questions are open ended and spoken, not scored. Each week has its own set, and the
+themes follow the module the participant is working through, which makes the diary the spoken
+counterpart to the module content.</p>
+<table class="wide">
+  <tr><th>set</th><th>theme and example prompts</th></tr>
+  <tr><td>baseline</td><td>Self description and current state. "Can you tell me about yourself, so I can get an idea of who you are?", hobbies and relationships, persistent negative thoughts or worries, mood and energy in recent weeks, reactions to unpleasant situations, what the participant does when not feeling okay, feeling overwhelmed, recent accomplishments.</td></tr>
+  <tr><td>week 1</td><td>First impressions of the game. What the participant likes and dislikes so far, what they learned this week, and their previous video game experience.</td></tr>
+  <tr><td>week 2</td><td>Self regulation and coping. What they learned about themselves, what they do when they do not feel safe, how they help themselves with difficult things, and whether they prefer to be alone or with others.</td></tr>
+  <tr><td>week 3</td><td>Core beliefs. Where beliefs come from, which beliefs they hold most strongly, whether strong beliefs can change and under which conditions.</td></tr>
+  <tr><td>week 4</td><td>Critical thinking and trust, in two age specific versions. Ages 10 to 12 are asked whether people always tell the truth, how they know whom to trust, and whether they believe everything in media. Ages 13 to 24 additionally cover unreliable news, how they react to it, and honesty.</td></tr>
+  <tr><td>week 5</td><td>Social confidence. Whether they like meeting new people, how they would start a conversation, whether meeting people is hard for anyone, and what advice they would give a friend.</td></tr>
+  <tr><td>post-intervention</td><td>Repeats the core baseline prompts on mood, energy and changes in daily life, to allow a before and after comparison.</td></tr>
+</table>
+<p class="note">Week 4 exists in two age specific variants. When comparing diary content across
+participants, check which variant a participant received before treating the sets as equivalent.</p>
+
+<h4>Acceptance and user experience instruments</h4>
+<p>These evaluate the two SMILE applications rather than the participant's mental health. Each
+exists in a game variant and a Companion App variant, which is why their identifiers carry the
+<code>_game</code> and <code>_comp</code> suffixes. Both are administered once, in a window at the
+end of the intervention (week 6, days 2 to 6), and are classified as exploratory outcomes.</p>
+<table class="wide">
+  <tr><th>identifier</th><th>instrument, content and scoring</th><th>status</th></tr>
+  <tr><td>utaut2_game, utaut2_comp</td><td>UTAUT2, the Unified Theory of Acceptance and Use of Technology version 2, adapted for SMILE. 17 items per variant on a 7 point agreement scale from strongly disagree to strongly agree, no reverse scored items. The adaptation keeps five constructs, effort expectancy (4 items), facilitating conditions (4 items), hedonic motivation (3 items), habit (3 items) and behavioural intention (3 items), and drops performance expectancy, social influence, price value and use. The two variants are identical apart from the referent, "playing the SMILE Game" versus "using the SMILE Companion App". Age group 10 to 24.</td><td>current, replaced SUS</td></tr>
+  <tr><td>ueq_s_game, ueq_s_comp</td><td>User Experience Questionnaire, short form (UEQ-S). 8 item pairs of contrasting adjectives on a 7 step semantic differential: obstructive to supportive, complicated to easy, inefficient to efficient, clear to confusing, boring to exciting, not interesting to interesting, conventional to inventive, usual to leading edge. The first four pairs form the pragmatic quality scale, the last four the hedonic quality scale. Participants are asked to answer spontaneously.</td><td>current, retained</td></tr>
+  <tr><td>sus (game and app variant)</td><td>System Usability Scale. 10 statements on a 5 point agreement scale, alternating positively and negatively worded, for example "I think that I would like to use the SMILE game frequently" and "I found the SMILE game unnecessarily complex". Scheduled for the Living Labs cycles and post-test.</td><td>superseded by UTAUT2</td></tr>
+  <tr><td>useq (game and app variant)</td><td>User Satisfaction Evaluation Questionnaire. 6 questions on a 5 point scale from not at all to very much, covering enjoyment, perceived success, perceived control, clarity of information, discomfort, and expected helpfulness.</td><td>withdrawn</td></tr>
+</table>
+<p class="lead">The measures vote of March 2025 replaced SUS with UTAUT2, withdrew USEQ, and kept
+UEQ-S because it is required by the grant agreement. Older data collected during the Living Labs
+phase can therefore contain SUS and USEQ responses, while later study data contains UTAUT2 and
+UEQ-S instead.</p>
+<p class="note">No SMILE document defines scoring rules for UTAUT2. There are no subscale
+composites, cut-offs or reversal keys in the project material, only the reference to the source
+publication. The construct assignment of the 17 items is not printed in the SMILE version either,
+since the items appear interleaved rather than grouped, so it has to be recovered from the original
+publication. Note also that the adapted scale carries 3 habit items where the original has 4, an
+omission the adaptation note does not mention.</p>
+<p class="note">Which instruments appear in a given export depends on the study phase the site has
+reached and on whether optional instruments were used. An export can therefore contain only a
+subset of the instruments listed here. The absence of an instrument is not evidence that it was
+not administered at other sites or later time points.</p>
 <div class="refbox">
   <div class="rt">References for section 4</div>
-  <div><b>Companion App Questions_final.xlsx</b>, WP6 .../Awareness Mobile App/Translations/Questionnaires/, item texts, anchors, schedules and scoring per instrument, all languages.</div>
+  <div><b>Companion App Questions_final.xlsx</b>, WP6 .../Awareness Mobile App/Translations/Questionnaires/, item texts, anchors, schedules and scoring per instrument, all languages. Sheets cover anxiety, depression, well-being, resilience, climate change anxiety, privacy concerns, SUS, USEQ and UEQ-S.</div>
   <div><b>D6.4 Awareness App Report</b>, WP6 .../Deliverables/D6.4/Final/, the Companion App and its data flow.</div>
-  <div><b>D6.1</b>, response record conventions.</div>
+  <div><b>D6.1</b>, response record conventions and the project list of measures.</div>
+  <div><b>Adapted UTAUT2 Scale.docx</b>, WP7 Piloting and Evaluation/Study protocol/Amendments to submit to IRB/, the 17 items per variant, the response anchors and the adaptation note. Translations under WP6 .../Questionnaires/UTAUT2 Translations/.</div>
+  <div><b>Scales Schedule v2.xlsx</b>, WP6 Digital Integrations and Data Operations/, the administration window for UTAUT2 and UEQ-S.</div>
+  <div><b>SMILE Pilot Protocol v2.5</b>, WP7 Piloting and Evaluation/Study protocol/, acceptance measures as exploratory outcomes at post-test.</div>
+  <div><b>Measures vote (March 2025) Results and summary of changes.xlsx</b>, WP7 .../Study protocol/Amendments to submit to IRB/Updated measures (in progress)/, the decision to replace SUS with UTAUT2, withdraw USEQ and keep UEQ-S.</div>
+  <div><b>UTAUT2 source</b>, Venkatesh, Thong and Xu 2012, Consumer acceptance and use of information technology, MIS Quarterly 36(1), 157-178.</div>
+  <div><b>UEQ-S source</b>, Schrepp, Hinderks and Thomaschewski 2017, International Journal of Interactive Multimedia and Artificial Intelligence 4(6), 103-108.</div>
+  <div><b>SUS source</b>, Brooke 1996, SUS: a quick and dirty usability scale, Usability Evaluation in Industry.</div>
+  <div><b>USEQ source</b>, Gil-Gomez et al. 2017, USEQ: a short questionnaire for satisfaction evaluation of virtual rehabilitation systems, Sensors.</div>
+  <div><b>CCAS-S source</b>, Clayton and Karazsia 2020, Journal of Environmental Psychology 69, 101434.</div>
+  <div><b>Privacy concerns source</b>, Dhir, Torsheim, Pallesen and Andreassen 2017, Frontiers in Psychology 8, 815.</div>
 </div>
 
 <h2 id="esm">5. <span class="badge b-esm">ESM</span> Experience sampling prompts</h2>
-<p>Short in the moment prompts, up to five per day: a morning prompt, three core beeps, and an
-evening prompt. Items are identified by codes from the ESM item bank rather than by question text.
-Unless stated otherwise, answers are on a 7 point scale from 1, not at all, to 7, very much.</p>
+<p>Short in the moment prompts, up to five per day: a morning prompt, three core beeps during the
+day, and an evening prompt. Each prompt is a separate questionnaire with its own identifier. Items
+are identified by codes from the ESM item bank rather than by question text. Unless stated
+otherwise, answers are on a 7 point scale from 1, not at all, to 7, very much.</p>
+<h4>Prompt identifiers</h4>
+<table class="wide">
+  <tr><th>identifier</th><th>slot and content</th></tr>
+  <tr><td>esm_morning</td><td>Morning prompt. Sleep quality (m1) only.</td></tr>
+  <tr><td>esm_core1</td><td>First daytime beep. Mood (c1), the extra mood items (c2), momentary quality of life (c3), location (c4), activity (c5), social context (c7 with its branches), stress coping (c8), and the add-on items scheduled for that day.</td></tr>
+  <tr><td>esm_core2</td><td>Second daytime beep. Same structure as the first beep, without the extra mood items.</td></tr>
+  <tr><td>esm_core3</td><td>Third daytime beep. In the item bank the third beep repeats the composition of the first.</td></tr>
+  <tr><td>esm_evening</td><td>Evening prompt. Core items without the stress coping branch, plus the reflective functioning items (ao_3).</td></tr>
+</table>
+<p class="lead">Prompts are delivered daily throughout the intervention. The add-on constructs
+follow their own schedule, tied to the study week and to progress through the game modules, so not
+every beep contains every item group.</p>
+<h4>Item codes</h4>
 <table class="wide">
   <tr><th>item code</th><th>question</th></tr>
   <tr><td>m1</td><td>Sleep quality, morning only: "I slept well last night." 1 not at all to 7 very well.</td></tr>
@@ -484,6 +563,9 @@ combinations.</p>
   <li>Deployed game versions can be newer than the version this codebook covers. Live data can therefore contain measurement names beyond the documented list, for example item purchase records.</li>
   <li>MRAST payloads are stored as Python style text, not standard JSON, and failed analyses are the literal text "None".</li>
   <li>Questionnaire records sometimes carry the meaningless label "ok" in their subject display field.</li>
+  <li>Instrument identifiers differ between the study documents and the platform. The schedule workbooks name the acceptance instruments utaut2-game and utaut2-app, while the exported data uses utaut2_game and utaut2_comp. The Companion App is called "app" in the documents and "comp" in the data.</li>
+  <li>Acceptance instruments changed during the project. Data from the Living Labs phase can contain SUS and USEQ, later data contains UTAUT2 and UEQ-S. Do not pool them as one acceptance measure.</li>
+  <li>Known defects in the questionnaire source material affect item level analysis. In the USEQ Companion App block the last question still refers to the game. In the Greek UTAUT2 translation two distinct hedonic motivation items carry the same text. In the German UTAUT2 translation one Companion App item uses the verb for playing rather than using.</li>
   <li>Proximity and DurationOfInspection are defined and implemented but not active in the current measurement list, so they do not occur in this dataset.</li>
 </ul>
 
@@ -491,7 +573,7 @@ combinations.</p>
 <p class="lead">Paths are relative to the project Nextcloud, folder "2023 - SMILE/05 - Workpackages/", unless noted.</p>
 <table class="wide">
   <tr><th>document</th><th>path</th></tr>
-  <tr><td>SMILE Game Measurement Codebook</td><td>smile-game repository, SMILE-Measurements-Codebook.md</td></tr>
+  <tr><td>SMILE game source code</td><td>smile-game repository: Assets/Common/Scripts/Metrics/, Assets/Common/Data/MetricsForBackend.asset, Assets/Backend/Scripts/Models/, Documentation/Backend.md</td></tr>
   <tr><td>Export JSON Schema</td><td>distributed alongside the exported datasets, BEL_ST-Study-Data.schema.json</td></tr>
   <tr><td>D4.2 Gamification Framework v2.0</td><td>WP4 Gamified scenarios/Task 4.2/D4.2 SMILE Gamification Framework v2.0.docx</td></tr>
   <tr><td>MetricCollecting.xlsx</td><td>WP4 Gamified scenarios/Task 4.1/MetricCollecting.xlsx</td></tr>

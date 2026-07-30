@@ -138,6 +138,11 @@
     border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
     border-radius: 4px; padding: 0 5px; font-size: 10px;
   }
+  .pt .mod.done {
+    color: var(--video);
+    border-color: color-mix(in srgb, var(--video) 45%, transparent);
+    background: color-mix(in srgb, var(--video) 12%, transparent);
+  }
   .pt .warn {
     color: var(--danger);
     border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
@@ -157,6 +162,12 @@
   #pt-header .who .id { color: var(--faint); font-family: var(--mono); font-size: 11px; margin-left: 10px; }
   #pt-header .facts { color: var(--dim); font-size: 11px; margin-top: 3px; display: flex; gap: 18px; flex-wrap: wrap; }
   #pt-header .facts b { color: var(--text); font-weight: 600; }
+  #pt-header .completed {
+    color: var(--video); font-weight: 600; letter-spacing: .08em;
+    border: 1px solid color-mix(in srgb, var(--video) 45%, transparent);
+    background: color-mix(in srgb, var(--video) 12%, transparent);
+    border-radius: 4px; padding: 0 7px;
+  }
   #pt-header .warnfact {
     color: var(--danger);
     border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
@@ -413,13 +424,13 @@
 "use strict";
 
 /* ============================== knowledge base ==============================
-   Semantics compiled from: the SMILE Game Measurement Codebook (derived from the
-   smile-game source), the JSON Schema in this repo, and the SMILE deliverables
-   in Nextcloud. References are attached per data kind / measurement below.     */
+   Semantics compiled from the primary sources: the SMILE game source code, the
+   SMILE deliverables and questionnaire workbooks in Nextcloud, and the export
+   JSON Schema. References are attached per data kind / measurement below.      */
 
 const NC = "Nextcloud/2023 - SMILE/05 - Workpackages/";
 const REFS = {
-  codebook: { label: "SMILE Game Measurement Codebook", path: "smile-game repo: SMILE-Measurements-Codebook.md" },
+  codebook: { label: "SMILE game source code", path: "smile-game repo: Assets/Common/Scripts/Metrics/ (collectors), Assets/Common/Data/MetricsForBackend.asset (reported measures), Assets/Backend/Scripts/Models/ (record definitions), Documentation/Backend.md" },
   schema:   { label: "Export JSON Schema", path: "smile-data repo: BEL_ST-Study-Data.schema.json" },
   d42: { label: "D4.2 Gamification Framework v2.0", path: NC + "WP4 Gamified scenarios/Task 4.2/D4.2 SMILE Gamification Framework v2.0.docx" },
   d43: { label: "D4.3 Middleware, rewarding & interim dataset (88 observable-cue variables)", path: NC + "WP4 Gamified scenarios/Task 4.6/Deliverable D4.3/D4.3 SMILE-1.docx" },
@@ -529,15 +540,18 @@ function activityLabel(actId) {
   return `Activity ${actId}${name} = Module ${m[1]}, Level ${m[1]}.${m[2]}, Section ${m[3]}, Subsection ${m[4]}`;
 }
 
-/* Instrumented checkpoints per module (distinct activity ids in the metric config). */
+/* Instrumented checkpoints per module that measurements can actually identify.
+   Only the first activity of each target counts, because a measurement name
+   carries the target but not the checkpoint: where one target is instrumented
+   at several checkpoints, the records are indistinguishable. Counting the
+   unreachable ones would make a completed module look unfinished. */
 const MODULE_TOTALS = (() => {
   const perModule = {};
   for (const list of Object.values(ACTIVITIES)) {
-    for (const { a } of list) {
-      const id = (a.match(/^\d{5}/) || [])[0];
-      if (!id) continue;
-      (perModule[+id[0]] = perModule[+id[0]] || new Set()).add(id);
-    }
+    if (!list.length) continue;
+    const id = (list[0].a.match(/^\d{5}/) || [])[0];
+    if (!id) continue;
+    (perModule[+id[0]] = perModule[+id[0]] || new Set()).add(id);
   }
   return Object.fromEntries(Object.entries(perModule).map(([m, s]) => [m, s.size]));
 })();
@@ -624,7 +638,17 @@ const INSTRUMENTS = {
   "pswq-c": { label: "PSWQ-C (worry)", desc: "Penn State Worry Questionnaire for Children, 14 items, sum 0-42 (reverse-scored items 2, 7, 9). Anxiety and worry outcome for ages 10-17." },
   "cyrm12": { label: "CYRM-12 (youth resilience)", desc: "Child and Youth Resilience Measure, 12 items." },
   "wemwbs": { label: "WEMWBS (wellbeing)", desc: "Warwick-Edinburgh Mental Wellbeing Scale." },
-  "privacy":{ label: "Privacy concerns", desc: "Privacy-concerns questionnaire administered at baseline." },
+  "privacy":{ label: "Privacy concerns", desc: "Privacy concerns, 3 statements asked separately for the game and for the Companion App, 1 completely disagree to 5 completely agree. Reported as means and standard deviations. Baseline only, optional." },
+  "demographics": { label: "Demographics", desc: "Background questions asked once at enrolment. The young person version covers age, sex assigned at birth, gender identity, place of residence, household size and school type. Separate versions exist for parents, teachers and clinicians, covering education, profession and teaching context." },
+  "ccas-s": { label: "CCAS-S (climate change anxiety)", desc: "Climate Change Anxiety Scale, short form. 4 items on how often each statement is true, 1 never to 5 almost always, scored as the sum with bands for low, moderate, high and severe. Optional, at baseline, post-test and both follow-ups." },
+  "utaut2_game": { label: "UTAUT2 acceptance (game)", desc: "Unified Theory of Acceptance and Use of Technology version 2, adapted for the SMILE game. 17 items on a 7 point agreement scale, no reverse scored items, covering effort expectancy (4), facilitating conditions (4), hedonic motivation (3), habit (3) and behavioural intention (3). Performance expectancy, social influence, price value and use were dropped in the adaptation. Administered once at the end of the intervention. No SMILE document defines scoring rules." },
+  "utaut2_comp": { label: "UTAUT2 acceptance (Companion App)", desc: "Unified Theory of Acceptance and Use of Technology version 2, adapted for the SMILE Companion App. Identical to the game variant apart from the referent, 17 items on a 7 point agreement scale. Note that the study documents call this variant utaut2-app." },
+  "ueq_s_game": { label: "UEQ-S user experience (game)", desc: "User Experience Questionnaire short form for the SMILE game. 8 contrasting adjective pairs on a 7 step semantic differential. The first four pairs form the pragmatic quality scale, the last four the hedonic quality scale." },
+  "ueq_s_comp": { label: "UEQ-S user experience (Companion App)", desc: "User Experience Questionnaire short form for the SMILE Companion App. 8 contrasting adjective pairs on a 7 step semantic differential, pragmatic and hedonic quality scales." },
+  "sus_game": { label: "SUS usability (game)", desc: "System Usability Scale for the SMILE game. 10 alternately worded statements on a 5 point agreement scale. Superseded by UTAUT2 in March 2025, so it occurs only in Living Labs phase data." },
+  "sus_comp": { label: "SUS usability (Companion App)", desc: "System Usability Scale for the SMILE Companion App. 10 alternately worded statements on a 5 point agreement scale. Superseded by UTAUT2 in March 2025." },
+  "useq_game": { label: "USEQ satisfaction (game)", desc: "User Satisfaction Evaluation Questionnaire for the SMILE game. 6 questions from not at all to very much on enjoyment, success, control, clarity, discomfort and expected helpfulness. Withdrawn in March 2025." },
+  "useq_comp": { label: "USEQ satisfaction (Companion App)", desc: "User Satisfaction Evaluation Questionnaire for the SMILE Companion App. 6 questions from not at all to very much. Withdrawn in March 2025. Note that the source workbook's last question mistakenly refers to the game." },
 };
 
 /* ESM item bank: linkId -> English question + answer meaning
@@ -714,20 +738,61 @@ function parsePythonRepr(s) {
   } catch (_) { return { _raw: s }; }
 }
 
+/* Identifier spellings differ between the study documents, the schedule
+   workbooks and the platform, and they changed over the life of the project.
+   Everything is folded to a canonical key so that current and superseded
+   exports both resolve. Examples handled: pswqc / pswq-c / PSWQ-C,
+   phq9a / phq9-A, ueqs-game / ueq_s_game, utaut2-app / utaut2_comp. */
+const INSTRUMENT_ALIASES = {
+  pswqc: "pswq-c", pswqchild: "pswq-c",
+  phq9a: "phq9-A", phqa: "phq9-A", phq9adolescent: "phq9-A",
+  gad: "gad7", gad7scale: "gad7",
+  cyrm: "cyrm12", cyrm12youth: "cyrm12",
+  ccass: "ccas-s", ccas: "ccas-s", climateanxiety: "ccas-s",
+  privacyconcerns: "privacy", onlineprivacy: "privacy",
+  utaut2app: "utaut2_comp", utaut2companion: "utaut2_comp", utaut2comp: "utaut2_comp",
+  utaut2game: "utaut2_game", utaut2: "utaut2_game",
+  ueqsgame: "ueq_s_game", ueqgame: "ueq_s_game",
+  ueqsapp: "ueq_s_comp", ueqscomp: "ueq_s_comp", ueqapp: "ueq_s_comp",
+  susgame: "sus_game", susapp: "sus_comp", suscomp: "sus_comp",
+  useqgame: "useq_game", useqapp: "useq_comp", useqcomp: "useq_comp",
+  demographics: "demographics", demographic: "demographics",
+};
+function canonicalInstrument(base) {
+  if (INSTRUMENTS[base]) return base;
+  const flat = base.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (INSTRUMENT_ALIASES[flat]) return INSTRUMENT_ALIASES[flat];
+  for (const key of Object.keys(INSTRUMENTS)) {
+    if (key.toLowerCase().replace(/[^a-z0-9]/g, "") === flat) return key;
+  }
+  return null;
+}
+
 function questionnaireInfo(qid) {
   if (!qid) return { kind: "quest", label: "Questionnaire", desc: "" };
-  if (qid.startsWith("esm_")) {
-    const e = ESM_LABEL[qid] || { label: qid, desc: "ESM prompt." };
+  if (/^esm[_-]/i.test(qid)) {
+    const key = qid.toLowerCase().replace(/-/g, "_");
+    const e = ESM_LABEL[key] || { label: qid, desc: "Experience sampling prompt." };
     return { kind: "esm", label: e.label, desc: e.desc };
   }
-  if (qid.startsWith("diary-")) {
-    return { kind: "quest", label: "Diary prompts (" + qid.replace(/-(en|de|el|es|it|pl|sl)$/, "") + ")",
-      desc: "Semi-structured question set answered alongside the weekly video diary (7 questions, per D5.1)." };
-  }
-  const m = qid.match(/^(.*)-(en|de|el|es|it|pl|sl)$/);
+  const m = qid.match(/^(.*)-(en|de|el|es|it|pl|sl)$/i);
   const base = m ? m[1] : qid;
-  const inst = INSTRUMENTS[base];
-  return { kind: "quest", label: inst ? inst.label : base, desc: inst ? inst.desc : "", lang: m ? m[2] : null };
+  const lang = m ? m[2] : null;
+  if (/^diary/i.test(base)) {
+    const slot = base.replace(/^diary[-_]?/i, "") || "session";
+    return { kind: "quest", label: `Diary prompts (${slot})`,
+      desc: "Semi structured question set answered alongside the video diary. The baseline set introduces the participant, the weekly sets cover the game experience and the module theme of that week.",
+      lang };
+  }
+  const canon = canonicalInstrument(base);
+  const inst = canon ? INSTRUMENTS[canon] : null;
+  return {
+    kind: "quest",
+    label: inst ? inst.label : base,
+    desc: inst ? inst.desc : "This questionnaire identifier is not documented in the codebook. It may come from a study phase or a site variant that is not covered there.",
+    lang,
+    unknown: !inst,
+  };
 }
 
 function parseMeasurementName(name) {
@@ -825,7 +890,8 @@ function extractEvents(patient) {
     ev.push({
       when, kind: info.kind,
       title: info.label,
-      note: (info.lang ? info.lang + " " : "") + `${items.length} items`,
+      note: (info.lang ? info.lang + " " : "") + `${items.length} items`
+            + (info.unknown ? " · not in codebook" : ""),
       val: info.kind === "quest" && scored ? `score ${score}` : `${items.length} items`,
       search: (qid || "") + " " + info.label + " questionnaire",
       raw: q,
@@ -1080,10 +1146,14 @@ function renderPatients() {
       el("span", "n", `${p.counts.total_resources} records`),
     );
     if (p.progress) {
-      const badge = el("span", "mod", p.progress.label);
+      const badge = el("span", "mod" + (p.progress.completed ? " done" : ""),
+        p.progress.label + (p.progress.completed ? " - COMPLETED" : ""));
       badge.title = "Highest module reached: distinct instrumented game checkpoints observed / "
         + "checkpoints instrumented for that module. Lower bound, only measured checkpoints are visible.\n"
-        + p.progress.perModule.map(x => `M${x.m}: ${x.seen}/${x.total}`).join("  ");
+        + p.progress.perModule.map(x => `M${x.m}: ${x.seen}/${x.total}`).join("  ")
+        + (p.progress.completed
+           ? "\nReached the final instrumented checkpoints of Module 5."
+           : "");
       sub.append(badge);
     }
     if (p.countMismatch) {
@@ -1492,6 +1562,11 @@ function renderPtHeader() {
     prog.innerHTML = "progress " + p.progress.perModule.map(x => `<b>M${x.m} ${x.seen}/${x.total}</b>`).join(" · ");
     prog.title = "Distinct instrumented game checkpoints observed per module (lower bound).";
     facts.append(prog);
+    if (p.progress.completed) {
+      const done = el("span", "completed", "COMPLETED");
+      done.title = "Reached the final instrumented checkpoints of Module 5.";
+      facts.append(done);
+    }
   }
   const bio = p.raw.patient_basic_info;
   const facts2 = el("div", "facts");
