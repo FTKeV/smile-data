@@ -152,7 +152,8 @@
   .dot { width: 7px; height: 7px; border-radius: 2px; opacity: .9; }
 
   /* ---------- timeline pane ---------- */
-  #timeline-pane { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  #timeline-pane { display: flex; flex-direction: column; min-height: 0; background: var(--bg); overflow-y: auto; }
+  #controls { position: sticky; top: 0; z-index: 10; }
   #pt-header {
     padding: 14px 22px 10px;
     border-bottom: 1px solid var(--line);
@@ -235,10 +236,10 @@
   #strip-tip .k { color: var(--dim); }
   #strip-hint { position: absolute; right: 26px; top: 6px; font-size: 10px; color: var(--faint); }
 
-  #timeline { overflow-y: auto; flex: 1; min-height: 0; padding: 10px 22px 60px; }
+  #timeline { padding: 10px 22px 60px; }
 
   .day {
-    position: sticky; top: 0; z-index: 5;
+    position: sticky; top: var(--controls-h, 0px); z-index: 5;
     background: linear-gradient(180deg, var(--bg) 75%, transparent);
     padding: 12px 0 6px;
     font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
@@ -265,7 +266,7 @@
     vertical-align: 2px;
   }
 
-  .ev { display: block; padding: 5px 0; scroll-margin-top: 46px; }
+  .ev { display: block; padding: 5px 0; scroll-margin-top: calc(var(--controls-h, 0px) + 46px); }
   .ev + .ev { border-top: 1px solid var(--line-soft); }
   .ev.selected { background: color-mix(in srgb, var(--c, #888) 7%, transparent); border-radius: 6px; }
   .ev summary {
@@ -301,6 +302,15 @@
     border-radius: 4px; padding: 0 7px; font-size: 12px;
   }
   .ev .note { color: var(--dim); font-size: 11px; }
+  .ev .who {
+    font: inherit; font-size: 10px;
+    color: var(--dim);
+    background: transparent;
+    border: 1px solid var(--line); border-radius: 4px;
+    padding: 0 6px; cursor: pointer;
+  }
+  .ev .who:hover { color: var(--bright); border-color: var(--faint); }
+  .tl-sentinel { height: 1px; }
   .ev .detail {
     margin: 7px 0 8px 78px;
     border: 1px solid var(--line); border-radius: 6px;
@@ -424,11 +434,13 @@
     </div>
     <div id="timeline-pane" hidden>
       <div id="pt-header"><div class="placeholder">Select a participant</div></div>
-      <div id="filters" hidden></div>
-      <div id="strip-wrap" hidden>
-        <canvas id="strip"></canvas>
-        <div id="strip-tip"></div>
-        <div id="strip-hint">scroll = zoom &middot; drag = pan &middot; double-click = reset</div>
+      <div id="controls">
+        <div id="filters" hidden></div>
+        <div id="strip-wrap" hidden>
+          <canvas id="strip"></canvas>
+          <div id="strip-tip"></div>
+          <div id="strip-hint">scroll = zoom &middot; drag = pan &middot; double-click = reset</div>
+        </div>
       </div>
       <div id="timeline"></div>
     </div>
@@ -836,6 +848,10 @@ function fmtValue(v, unit) {
 
 /* ============================== event extraction ============================== */
 
+/* Event ids are unique across all participants and studies, so selection and
+   cross-links stay unambiguous in the merged study timeline. */
+let nextEventId = 0;
+
 function extractEvents(patient) {
   const ev = [];
   const res = patient.detailed_resources || {};
@@ -990,7 +1006,7 @@ function extractEvents(patient) {
   }
 
   ev.sort((a, b) => (a.when || 0) - (b.when || 0));
-  ev.forEach((e, i) => e.idx = i);
+  ev.forEach(e => e.idx = nextEventId++);
 
   /* Cross-link diary videos and their MRAST analyses on the video id.
      One video has zero-or-more analyses; each analysis points back at one
@@ -1093,6 +1109,7 @@ const el = (tag, cls, text) => {
 function ensureEvents(p) {
   if (!p.events) {
     p.events = extractEvents(p.raw);
+    for (const e of p.events) e.pt = p;
     p.phases = computePhases(p.events);
     p.progress = moduleProgress(p.events);
     p.kindCounts = {};
@@ -1113,12 +1130,32 @@ function ensureEvents(p) {
   return p.events;
 }
 
+/* Participant names only match the search in the merged study view, where
+   events from different participants sit side by side. */
+function eventSearchText(e) {
+  const pt = !state.activePatient && e.pt ? " " + e.pt.name : "";
+  return (e.search + " " + e.title + " " + e.note + pt).toLowerCase();
+}
+
+/* All events of a study, across participants, time sorted. Cached per study. */
+function mergedEvents(study) {
+  if (!study.merged) {
+    const all = [];
+    for (const p of study.patients) all.push(...ensureEvents(p));
+    all.sort((a, b) => (a.when || 0) - (b.when || 0));
+    study.merged = all;
+  }
+  return study.merged;
+}
+
 function computeShown() {
-  if (!state.activePatient) return [];
-  const events = ensureEvents(state.activePatient);
+  let events;
+  if (state.activePatient) events = ensureEvents(state.activePatient);
+  else if (state.activeStudy) events = mergedEvents(state.activeStudy);
+  else return [];
   const q = state.search.trim().toLowerCase();
   let shown = events.filter(e => state.filters.has(e.kind));
-  if (q) shown = shown.filter(e => (e.search + " " + e.title + " " + e.note).toLowerCase().includes(q));
+  if (q) shown = shown.filter(e => eventSearchText(e).includes(q));
   return shown;
 }
 
@@ -1228,6 +1265,7 @@ function renderFilters(events) {
   search.value = state.search;
   search.oninput = () => { state.search = search.value; renderTimeline(); strip.render(); };
   bar.append(search);
+  updateControlsOffset();
 }
 
 function refList(refKeys) {
@@ -1462,7 +1500,11 @@ function detailNode(e) {
 function selectEvent(idx, { scroll = true, open = false } = {}) {
   state.selectedIdx = idx;
   for (const n of document.querySelectorAll(".ev.selected")) n.classList.remove("selected");
-  const row = document.querySelector(`.ev[data-idx="${idx}"]`);
+  let row = document.querySelector(`.ev[data-idx="${idx}"]`);
+  while (!row && renderMoreRows) {
+    renderMoreRows();
+    row = document.querySelector(`.ev[data-idx="${idx}"]`);
+  }
   if (row) {
     row.classList.add("selected");
     if (open) row.open = true;
@@ -1471,10 +1513,17 @@ function selectEvent(idx, { scroll = true, open = false } = {}) {
   strip.render();
 }
 
+/* Set while the current timeline still has unrendered rows; appends the next
+   chunk and returns whether more remain. Null once everything is rendered. */
+let renderMoreRows = null;
+let timelineObserver = null;
+
 function renderTimeline() {
   const tl = $("#timeline");
   tl.replaceChildren();
-  if (!state.activePatient) return;
+  renderMoreRows = null;
+  if (timelineObserver) { timelineObserver.disconnect(); timelineObserver = null; }
+  if (!state.activePatient && !state.activeStudy) return;
   let shown = computeShown();
   if (!state.ascending) shown = [...shown].reverse();
 
@@ -1483,48 +1532,92 @@ function renderTimeline() {
     return;
   }
 
+  /* Phases are a per-participant concept (baseline until that participant's
+     first gameplay), so the merged study timeline carries no phase headers. */
+  const merged = !state.activePatient;
+  const phases = merged ? null : state.activePatient.phases || [];
   let curDay = "", curPhase = null;
-  const phases = state.activePatient.phases || [];
   const dayFmt = new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "short", day: "2-digit" });
   const dowFmt = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
   const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-  for (const e of shown) {
-    const ph = phaseOf(e, phases);
-    if (ph && ph.key !== curPhase) {
-      curPhase = ph.key;
-      const pd = el("div", "phase");
-      pd.append(el("span", "tag", ph.key), document.createTextNode(" " + ph.label));
-      tl.append(pd);
-      curDay = "";
+  /* Rows render in chunks so the merged view, which can hold thousands of
+     events, stays responsive. Scrolling near the bottom appends the next
+     chunk; selecting a not-yet-rendered event renders up to it. */
+  const CHUNK = 300;
+  let next = 0;
+  const sentinel = el("div", "tl-sentinel");
+  timelineObserver = new IntersectionObserver(entries => {
+    if (entries.some(en => en.isIntersecting) && renderMoreRows) renderMoreRows();
+  }, { root: $("#timeline-pane"), rootMargin: "600px" });
+  const observer = timelineObserver;
+
+  renderMoreRows = () => {
+    sentinel.remove();
+    const end = Math.min(shown.length, next + CHUNK);
+    for (; next < end; next++) {
+      const e = shown[next];
+      if (phases) {
+        const ph = phaseOf(e, phases);
+        if (ph && ph.key !== curPhase) {
+          curPhase = ph.key;
+          const pd = el("div", "phase");
+          pd.append(el("span", "tag", ph.key), document.createTextNode(" " + ph.label));
+          tl.append(pd);
+          curDay = "";
+        }
+      }
+      const dayKey = e.when ? e.when.toDateString() : "undated";
+      if (dayKey !== curDay) {
+        curDay = dayKey;
+        const d = el("div", "day");
+        d.append(
+          document.createTextNode(e.when ? dayFmt.format(e.when) + " " : "undated "),
+          el("span", "dow", e.when ? dowFmt.format(e.when) : ""),
+        );
+        tl.append(d);
+      }
+      const row = el("details", "ev" + (state.selectedIdx === e.idx ? " selected" : ""));
+      row.dataset.idx = e.idx;
+      row.style.setProperty("--c", KINDS[e.kind].color);
+      const sum = el("summary");
+      const t = el("div", "t", e.when ? timeFmt.format(e.when) : "--:--");
+      const mark = el("div", "rail-mark");
+      mark.append(el("span", "pip"));
+      const head = el("div", "head");
+      if (merged && e.pt) {
+        const who = el("button", "who", e.pt.name);
+        who.title = "Open this participant's timeline";
+        who.onclick = click => {
+          click.preventDefault();
+          click.stopPropagation();
+          state.activePatient = e.pt;
+          state.selectedIdx = null;
+          strip.resetZoom();
+          renderAll();
+          selectEvent(e.idx, { scroll: true, open: true });
+        };
+        head.append(who);
+      }
+      head.append(el("span", "kind", KINDS[e.kind].label));
+      head.append(el("span", "title", e.title));
+      if (e.val) head.append(el("span", "val", e.val));
+      if (e.note) head.append(el("span", "note", e.note));
+      sum.append(t, mark, head);
+      sum.addEventListener("click", () => selectEvent(e.idx, { scroll: false }));
+      row.append(sum, detailNode(e));
+      tl.append(row);
     }
-    const dayKey = e.when ? e.when.toDateString() : "undated";
-    if (dayKey !== curDay) {
-      curDay = dayKey;
-      const d = el("div", "day");
-      d.append(
-        document.createTextNode(e.when ? dayFmt.format(e.when) + " " : "undated "),
-        el("span", "dow", e.when ? dowFmt.format(e.when) : ""),
-      );
-      tl.append(d);
+    if (next < shown.length) {
+      tl.append(sentinel);
+      observer.observe(sentinel);
+      return true;
     }
-    const row = el("details", "ev" + (state.selectedIdx === e.idx ? " selected" : ""));
-    row.dataset.idx = e.idx;
-    row.style.setProperty("--c", KINDS[e.kind].color);
-    const sum = el("summary");
-    const t = el("div", "t", e.when ? timeFmt.format(e.when) : "--:--");
-    const mark = el("div", "rail-mark");
-    mark.append(el("span", "pip"));
-    const head = el("div", "head");
-    head.append(el("span", "kind", KINDS[e.kind].label));
-    head.append(el("span", "title", e.title));
-    if (e.val) head.append(el("span", "val", e.val));
-    if (e.note) head.append(el("span", "note", e.note));
-    sum.append(t, mark, head);
-    sum.addEventListener("click", () => selectEvent(e.idx, { scroll: false }));
-    row.append(sum, detailNode(e));
-    tl.append(row);
-  }
+    observer.disconnect();
+    renderMoreRows = null;
+    return false;
+  };
+  renderMoreRows();
 }
 
 function renderStudyOverview() {
@@ -1598,11 +1691,18 @@ function renderPtHeader() {
   h.replaceChildren();
   const p = state.activePatient;
   if (!p) {
-    if (state.activeStudy) renderStudyOverview();
-    else h.append(el("div", "placeholder", "Select a participant"));
-    $("#filters").hidden = true;
-    $("#strip-wrap").hidden = true;
-    $("#timeline").replaceChildren();
+    if (state.activeStudy) {
+      renderStudyOverview();
+      const ev = mergedEvents(state.activeStudy);
+      renderFilters(ev);
+      $("#strip-wrap").hidden = false;
+      strip.setEvents(ev, []);
+    } else {
+      h.append(el("div", "placeholder", "Select a participant"));
+      $("#filters").hidden = true;
+      $("#strip-wrap").hidden = true;
+      $("#timeline").replaceChildren();
+    }
     return;
   }
   const who = el("div", "who", p.name);
@@ -1657,6 +1757,13 @@ function renderPtHeader() {
   strip.setEvents(ev, p.phases);
 }
 
+/* The filter bar and the zoom strip stick to the top of the scrolling pane;
+   day headers and scroll targets must clear them, so their measured height is
+   published as a CSS variable. */
+function updateControlsOffset() {
+  $("#timeline-pane").style.setProperty("--controls-h", $("#controls").offsetHeight + "px");
+}
+
 function renderAll() {
   const loaded = state.studies.length > 0;
   $("#landing").style.display = loaded ? "none" : "";
@@ -1668,6 +1775,8 @@ function renderAll() {
   renderPatients();
   renderPtHeader();
   renderTimeline();
+  updateControlsOffset();
+  $("#timeline-pane").scrollTop = 0;
 }
 
 /* ============================== zoomable strip ============================== */
@@ -1739,7 +1848,7 @@ const strip = (() => {
   function shownEvents() {
     const q = state.search.trim().toLowerCase();
     return events.filter(e => e.when && state.filters.has(e.kind) &&
-      (!q || (e.search + " " + e.title + " " + e.note).toLowerCase().includes(q)));
+      (!q || eventSearchText(e).includes(q)));
   }
 
   function render() {
@@ -1898,9 +2007,10 @@ const strip = (() => {
       const timeFmt = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
       tip.style.display = "block";
       tip.innerHTML = "";
+      const who = !state.activePatient && hover.pt ? hover.pt.name + " · " : "";
       tip.append(
         el("span", "k", timeFmt.format(hover.when) + " · " + KINDS[hover.kind].label + " · "),
-        document.createTextNode(hover.title + (hover.val ? " — " + hover.val : "")),
+        document.createTextNode(who + hover.title + (hover.val ? " — " + hover.val : "")),
       );
       const wrap = canvas.parentElement.getBoundingClientRect();
       const cr = canvas.getBoundingClientRect();
@@ -1923,7 +2033,7 @@ const strip = (() => {
   });
   canvas.addEventListener("pointerleave", () => { hover = null; tip.style.display = "none"; render(); });
   canvas.addEventListener("dblclick", () => { resetZoom(); render(); });
-  window.addEventListener("resize", () => render());
+  window.addEventListener("resize", () => { render(); updateControlsOffset(); });
 
   return { setEvents, render, resetZoom };
 })();
