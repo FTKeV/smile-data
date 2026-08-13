@@ -458,37 +458,44 @@ not administered at other sites or later time points.</p>
 day, and an evening prompt. Each prompt is a separate questionnaire with its own identifier. Items
 are identified by codes from the ESM item bank rather than by question text. Unless stated
 otherwise, answers are on a 7 point scale from 1, not at all, to 7, very much.</p>
+<p class="lead">This section follows the Updated ESM Items workbook, the item bank amendment filed
+with the study protocol amendments in spring 2025. It supersedes the description derived from ESM
+Items FINAL.xlsx, and the platform implements the amended bank. The amendment removed the extra
+mood items (c2), momentary quality of life (c3), repetitive negative thinking (ao_2), threat
+anticipation (ao_4) and metacognition (ao_5), merged the two core beep compositions into a single
+composition asked at all three daytime beeps, changed the wording of c8_5 from other people's
+thoughts to other people's feelings, and turned the emotion regulation item (ao_1) into a multiple
+choice question without the suppression statement. Exports from earlier study phases may still
+contain the removed codes, which are then described by the FINAL bank.</p>
 <h4>Prompt identifiers</h4>
 <table class="wide">
   <tr><th>identifier</th><th>slot and content</th></tr>
   <tr><td>esm_morning</td><td>Morning prompt. Sleep quality (m1) only.</td></tr>
-  <tr><td>esm_core1</td><td>First daytime beep. Mood (c1), the extra mood items (c2), momentary quality of life (c3), location (c4), activity (c5), social context (c7 with its branches), stress coping (c8), and the add-on items scheduled for that day.</td></tr>
-  <tr><td>esm_core2</td><td>Second daytime beep. Same structure as the first beep, without the extra mood items.</td></tr>
-  <tr><td>esm_core3</td><td>Third daytime beep. In the item bank the third beep repeats the composition of the first.</td></tr>
-  <tr><td>esm_evening</td><td>Evening prompt. Core items without the stress coping branch, plus the reflective functioning items (ao_3).</td></tr>
+  <tr><td>esm_core1, esm_core2, esm_core3</td><td>The three daytime beeps. Since the amendment they share one composition: mood (c1), location (c4), activity (c5), social context (c7 with its branches), stress coping (c8) and emotion regulation (ao_1). During the last two intervention weeks the social anxiety gate (ao_6) is added.</td></tr>
+  <tr><td>esm_evening</td><td>Evening prompt. Mood and context without the stress coping branch, plus emotion regulation (ao_1), the reflective functioning statements (ao_3) and self efficacy (ao_7).</td></tr>
 </table>
-<p class="lead">Prompts are delivered daily throughout the intervention. The add-on constructs
-follow their own schedule, tied to the study week and to progress through the game modules, so not
-every beep contains every item group.</p>
 <h4>Item codes</h4>
 <table class="wide">
   <tr><th>item code</th><th>question</th></tr>
   <tr><td>m1</td><td>Sleep quality, morning only: "I slept well last night." 1 not at all to 7 very well.</td></tr>
   <tr><td>c1_0 .. c1_7</td><td>Momentary mood, eight statements in fixed order: I feel happy, enthusiastic, relaxed, content, anxious, irritated, sad, insecure.</td></tr>
-  <tr><td>c2_0, c2_1</td><td>I feel lonely. I feel stressed.</td></tr>
-  <tr><td>c3</td><td>"Right now, I feel satisfied with my life."</td></tr>
-  <tr><td>c4</td><td>Location, single choice: 1 at work, 2 at school or university, 3 at home, 4 at a friends' or family's house, 5 in public transport or a car, 6 somewhere else outside, 7 somewhere else inside.</td></tr>
+  <tr><td>c4</td><td>Location, single choice: 1 at work, 2 at school or university, 3 at home, 4 at a friends' or families house, 5 in public transport or a car, 6 somewhere else outside, 7 somewhere else inside.</td></tr>
   <tr><td>c5</td><td>Current activity, multiple choice with 11 options from working and studying to eating and drinking.</td></tr>
   <tr><td>c7</td><td>Social context, multiple choice: 1 alone, 2 with others physically, 3 with others online.</td></tr>
-  <tr><td>c7_1a, c7_1b</td><td>Asked when alone: "I would rather be with others." "I feel isolated from others."</td></tr>
+  <tr><td>c7_1a, c7_1b</td><td>Asked when alone: "Right now, I would rather be with others." "Right now, I feel isolated from others."</td></tr>
   <tr><td>c7_2a, c7_3a</td><td>Who the participant is with, physically or online: partner, family, friends, colleagues or fellow students, other acquaintances, unknown people.</td></tr>
-  <tr><td>c7_2-3b, c7_2-3c</td><td>Asked when with others: "I would rather be alone." "I feel connected to the people I am with."</td></tr>
-  <tr><td>c8_0 .. c8_5</td><td>Stress coping: whether something important or stressful happened since the last beep (yes or no), how pleasant it was (1 very unpleasant to 7 very pleasant), and four statements on awareness of own thoughts and feelings and on understanding other people's thoughts.</td></tr>
-  <tr><td>ao_1 .. ao_7</td><td>Add-on constructs: emotion regulation, repetitive negative thinking, reflective functioning (evening only), threat anticipation, metacognition (around module 4), social anxiety (around module 5), self efficacy (around module 3). Sub-statements appear as ao_N_M.</td></tr>
+  <tr><td>c7_2-3b, c7_2-3c</td><td>Asked when with others: "Right now, I would rather be alone." "Right now, I feel connected to the people I am with."</td></tr>
+  <tr><td>c8_0 .. c8_5</td><td>Stress coping: whether something important or stressful happened since the last beep (yes or no), how pleasant the event was (1 very unpleasant to 7 very pleasant), then four statements. c8_2 on awareness of own thoughts, c8_3 on recognising own feelings, c8_4 on how hard it was to understand other people's thoughts, and c8_5 on how hard it was to identify other people's feelings. The amendment changed c8_5 from thoughts to feelings.</td></tr>
+  <tr><td>ao_1</td><td>Emotion regulation, multiple choice: "Since the last beep, please select what best describes your experience". The options are "I have tried to keep calm by taking deep breaths or relaxing my muscles." "I thought about my feelings over and over." "I talked to others about my feelings." "I distract my attention away from things that make me feel emotional." "I tried to change the way I was thinking about my situation." and "None of the above." The platform stores the chosen option index as a string. The suppression statement of the FINAL bank was removed.</td></tr>
+  <tr><td>ao_3_0 .. ao_3_3</td><td>Reflective functioning, evening only: "I have been aware of my thoughts today." "I could easily recognise my emotions today." "I found it hard to understand other peoples' thoughts today." "I found it easy to understand other people's feelings today."</td></tr>
+  <tr><td>ao_6, ao_6_1, ao_6_2</td><td>Social anxiety, core beeps of the last two intervention weeks. ao_6 asks "Did you worry about any social interaction since the last beep?" (yes or no). A yes answer reveals ao_6_1, a rating of one's behaviour in social interactions from 1 very negative to 7 very positive, and ao_6_2, "I worry about what other people will think of me."</td></tr>
+  <tr><td>ao_7</td><td>Self efficacy, evening: "Despite the obstacles I encounter, I can handle whatever comes my way." The workbook documents the scale as 1 not at all true to 4 exactly true, but the German column gives 1 to 7 and exports contain values up to 7, so the deployed scale is 7 points.</td></tr>
+  <tr><td>c2_0, c2_1, c3, ao_2, ao_4, ao_5</td><td>Codes of the FINAL bank that the amendment removed: the extra mood items lonely and stressed, momentary quality of life, repetitive negative thinking, threat anticipation and metacognition. They occur only in exports from earlier study phases.</td></tr>
 </table>
 <div class="refbox">
   <div class="rt">References for section 5</div>
-  <div><b>ESM Items FINAL.xlsx</b>, WP7 Piloting and Evaluation/ESM items/, the complete item bank in seven languages with schedules.</div>
+  <div><b>Updated ESM Items.xlsx</b>, WP7 Piloting and Evaluation/Study protocol/Amendments to submit to IRB/, the authoritative item bank in seven languages with schedules, notification texts and a summary of changes. Supersedes ESM Items FINAL.xlsx.</div>
+  <div><b>ESM Items FINAL.xlsx</b>, WP7 Piloting and Evaluation/ESM items/, the original item bank, relevant only for exports from earlier study phases.</div>
   <div><b>D6.4 Awareness App Report</b>, prompt delivery and notifications.</div>
 </div>
 
@@ -603,9 +610,10 @@ combinations.</p>
   <tr><td>D5.1 Design and architecture of the platforms</td><td>WP5 Advanced tools and open knowledge platform/Deliverables/D5.1/D5.1 Design and architecture of the platforms_FINAL.docx</td></tr>
   <tr><td>D6.1 Data Models, Interoperability, Ontology</td><td>WP6 Digital Integrations and Data Operations/Deliverables/Final/D6.1 Data Models, Interoperability, Ontology.pdf</td></tr>
   <tr><td>D6.4 Awareness App Report</td><td>WP6 Digital Integrations and Data Operations/Deliverables/D6.4/Final/D6.4 Awareness-App-Report-And-Software-Final.docx</td></tr>
-  <tr><td>ESM Items FINAL.xlsx</td><td>WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx</td></tr>
+  <tr><td>Updated ESM Items.xlsx</td><td>WP7 Piloting and Evaluation/Study protocol/Amendments to submit to IRB/Updated ESM Items.xlsx</td></tr>
+  <tr><td>ESM Items FINAL.xlsx</td><td>WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx, superseded by Updated ESM Items.xlsx</td></tr>
   <tr><td>Companion App Questions_final.xlsx</td><td>WP6 Digital Integrations and Data Operations/Awareness Mobile App/Translations/Questionnaires/Companion App Questions_final.xlsx</td></tr>
-  <tr><td>SMILE Technical Specifications SAMF</td><td>WP2 Requirements, Specifications and Engagement of Stakeholders/SMILE Technical Specifications_SAMF.docx</td></tr>
+  <tr><td>SMILE Technical Specifications SAMF</td><td>WP2 Requirements, Specifications and Engagement of Stakeholders/Technical Specifications/SMILE Technical Specifications_SAMF.docx</td></tr>
   <tr><td>Facial Action Coding System</td><td>Ekman and Friesen 1978, revised 2002, external reference</td></tr>
   <tr><td>OpenFace Action Units documentation</td><td>github.com/TadasBaltrusaitis/OpenFace/wiki/Action-Units, external reference</td></tr>
   <tr><td>D1.3 Data Management Plan V2.0</td><td>WP1 Coordination and Project Management/Task T1.3 Open Science and Data Management/SMILE Project D1.3 DMP V2.0 FINAL.docx</td></tr>

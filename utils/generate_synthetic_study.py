@@ -9,8 +9,9 @@ The study calendar follows "Scales Schedule v2.xlsx" (WP6), General schedule
 sheet: 14 days of baseline, then five intervention weeks with one game module
 unlocked in a three day window each week, then a closing week carrying the
 acceptance and user experience instruments. Anxiety and depression instruments
-alternate fortnightly. ESM prompts follow the Daily ESM schedule sheet, five
-per day, and their item composition mirrors what the platform actually stores.
+alternate fortnightly. ESM prompts follow the Updated ESM Items workbook (the
+IRB amendment that supersedes ESM Items FINAL), five per day, and their item
+composition mirrors what the platform actually stores.
 
 Cohorts are defined as site profiles, so a new study can be produced by adding
 a profile rather than by editing the generator.
@@ -984,6 +985,43 @@ def build_diary_questionnaire(participant, slot, rng):
 MOOD_POSITIVE = [0, 1, 2, 3]   # happy, enthusiastic, relaxed, content
 MOOD_NEGATIVE = [4, 5, 6, 7]   # anxious, irritated, sad, insecure
 
+# The social anxiety add on (AO6) runs in the core beeps of the last two
+# intervention weeks, per the Updated ESM Items schedule.
+AO6_FIRST_DAY = week_day(4, 1)
+AO6_LAST_DAY = week_day(5, 7)
+
+
+def draw_company(rng):
+    """Company for c7_2a or c7_3a, one or two picks of options 1 to 6.
+
+    Select many per the item bank, real exports carry up to two answers.
+    Family and friends dominate for a young cohort, partners and unknown
+    people are rare.
+    """
+    opts, weights = [1, 2, 3, 4, 5, 6], [0.5, 3.0, 2.6, 1.4, 0.7, 0.3]
+    picks = {rng.choices(opts, weights=weights)[0]}
+    if rng.random() < 0.25:
+        picks.add(rng.choices(opts, weights=weights)[0])
+    return sorted(picks)
+
+
+def draw_ao1(rng, s):
+    """Emotion regulation choice, option index 1 to 6 (Updated ESM Items).
+
+    1 breathing, 2 rumination, 3 talking to others, 4 distraction,
+    5 reappraisal, 6 none of the above. Rumination rises with symptom level,
+    social sharing and reappraisal fall.
+    """
+    weights = [
+        max(0.9 - 0.3 * s, 0.05),
+        max(0.5 + 1.6 * s, 0.05),
+        max(0.8 - 0.4 * s, 0.05),
+        0.7,
+        max(0.8 - 0.5 * s, 0.05),
+        max(0.5 + 0.4 * s, 0.05),
+    ]
+    return rng.choices(range(1, 7), weights=weights)[0]
+
 
 def build_esm(participant, slot, day, rng, pheno):
     s = participant.symptom_level(day)
@@ -1022,14 +1060,16 @@ def build_esm(participant, slot, day, rng, pheno):
 
     alone_p = clamp(0.30 + 0.42 * s + (0.22 if crisis else 0.0), 0.05, 0.95)
     alone = rng.random() < alone_p
-    items.append({"answer": [{"valueString": "1" if alone else rng.choice(["2", "3"])}],
-                  "linkId": "c7", "text": ""})
+    company = "1" if alone else ("2" if rng.random() < 0.8 else "3")
+    items.append({"answer": [{"valueString": company}], "linkId": "c7", "text": ""})
     if alone:
         items.append({"answer": [{"valueInteger": likert(rng, 3.0 + 1.6 * s)}],
                       "linkId": "c7_1a", "text": ""})
         items.append({"answer": [{"valueInteger": likert(rng, 1.9 + pheno["isolation_gain"] * s)}],
                       "linkId": "c7_1b", "text": ""})
     else:
+        items.append({"answer": [{"valueString": str(n)} for n in draw_company(rng)],
+                      "linkId": "c7_2a" if company == "2" else "c7_3a", "text": ""})
         items.append({"answer": [{"valueInteger": likert(rng, 2.0 + 2.4 * s)}],
                       "linkId": "c7_2-3b", "text": ""})
         items.append({"answer": [{"valueInteger": likert(rng, 5.4 - 2.3 * s)}],
@@ -1048,8 +1088,19 @@ def build_esm(participant, slot, day, rng, pheno):
                 items.append({"answer": [{"valueInteger": likert(rng, centre)}],
                               "linkId": f"c8_{n}", "text": ""})
 
-    items.append({"answer": [{"valueString": str(likert(rng, 3.8 - 0.7 * s))}],
+    items.append({"answer": [{"valueString": str(draw_ao1(rng, s))}],
                   "linkId": "ao_1", "text": ""})
+
+    if not evening and AO6_FIRST_DAY <= day <= AO6_LAST_DAY:
+        worried = rng.random() < clamp(0.12 + 0.55 * s + (0.25 if crisis else 0.0),
+                                       0.02, 0.95)
+        items.append({"answer": [{"valueString": "Yes" if worried else "No"}],
+                      "linkId": "ao_6", "text": ""})
+        if worried:
+            items.append({"answer": [{"valueInteger": likert(rng, 4.6 - 2.2 * s)}],
+                          "linkId": "ao_6_1", "text": ""})
+            items.append({"answer": [{"valueInteger": likert(rng, 2.4 + 3.2 * s)}],
+                          "linkId": "ao_6_2", "text": ""})
 
     if evening:
         for n, centre in ((0, 4.8 - 1.2 * s), (1, 4.6 - 1.6 * s),

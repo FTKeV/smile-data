@@ -53,7 +53,7 @@ for them and never for anyone else in the cohort.
 |---|---|---|---|
 | Mean GAD-7 | 12.0 | 12.1 | 7.3 |
 | Mean PSWQ-C | 25.3 | 23.5 | 18.1 |
-| Mean ESM sleep quality | 4.43 | 4.05 | 5.06 |
+| Mean ESM sleep quality | 4.41 | 4.08 | 5.14 |
 | Dose response, modules against anxiety improvement | r = 0.49 | r = 0.68 | r = 0.30 |
 | Participants with a raised self harm item | 3 | 3 | 0 |
 | Finished all five modules | 8 of 22 | 10 of 22 | 8 of 22 |

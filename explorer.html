@@ -464,9 +464,10 @@ const REFS = {
   d51: { label: "D5.1 Design and architecture of the platforms (SAMF / MRAST)", path: NC + "WP5 Advanced tools and open knowledge platform/Deliverables/D5.1/D5.1 Design and architecture of the platforms_FINAL.docx" },
   d61: { label: "D6.1 Data Models, Interoperability, Ontology (FHIR data model)", path: NC + "WP6 Digital Integrations and Data Operations/Deliverables/Final/D6.1 Data Models, Interoperability, Ontology.pdf" },
   d64: { label: "D6.4 Awareness App (Companion App) Report", path: NC + "WP6 Digital Integrations and Data Operations/Deliverables/D6.4/Final/D6.4 Awareness-App-Report-And-Software-Final.docx" },
-  esm: { label: "ESM Items FINAL (item bank, 7 languages)", path: NC + "WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx" },
+  esm: { label: "ESM Items FINAL (original item bank, 7 languages, superseded by the Updated ESM Items amendment)", path: NC + "WP7 Piloting and Evaluation/ESM items/ESM Items FINAL.xlsx" },
+  esmU: { label: "Updated ESM Items (item bank amendment, authoritative)", path: NC + "WP7 Piloting and Evaluation/Study protocol/Amendments to submit to IRB/Updated ESM Items.xlsx" },
   capq: { label: "Companion App Questions_final (instruments & scoring)", path: NC + "WP6 Digital Integrations and Data Operations/Awareness Mobile App/Translations/Questionnaires/Companion App Questions_final.xlsx" },
-  samf: { label: "SMILE Technical Specifications SAMF (OpenSmile / OpenFace / Stanza)", path: NC + "WP2 Requirements, Specifications and Engagement of Stakeholders/SMILE Technical Specifications_SAMF.docx" },
+  samf: { label: "SMILE Technical Specifications SAMF (OpenSmile / OpenFace / Stanza)", path: NC + "WP2 Requirements, Specifications and Engagement of Stakeholders/Technical Specifications/SMILE Technical Specifications_SAMF.docx" },
   metricCollecting: { label: "MetricCollecting.xlsx (authoritative checkpoint-ID enumeration)", path: NC + "WP4 Gamified scenarios/Task 4.1/MetricCollecting.xlsx" },
   gameTracker: { label: "Game Tracker v.2 (per-activity design: mechanisms, tasks, rewards, measures)", path: NC + "WP4 Gamified scenarios/Task 4.1/Game Tracker v.2.xlsx" },
   moduleScripts: { label: "Module scripts 1-5 (full dialogue/scene scripts)", path: NC + "WP4 Gamified scenarios/Task 4.1/Module Scripts/" },
@@ -485,8 +486,8 @@ const KINDS = {
     desc: "Weekly video diary recorded in the Companion App (FHIR DocumentReference, LOINC 34108-1). The video itself is encrypted, temporarily stored, and deleted after MRAST feature extraction. Only this reference and the derived MRAST analyses remain.",
     refs: ["d51", "d61", "schema"] },
   esm:   { label: "ESM", color: "var(--esm)",
-    desc: "Experience-sampling prompt (beep) answered in the Companion App, five per day: morning (sleep), three core beeps (mood, context, coping), evening (adds reflective functioning). Item codes in linkId follow the ESM item bank (M1, C1-C8, AO1-AO7).",
-    refs: ["esm", "d64", "d61", "schema"] },
+    desc: "Experience sampling prompt (beep) answered in the Companion App, five per day: morning (sleep), three identical core beeps (mood, context, coping) and an evening prompt (adds reflective functioning and self efficacy). Item codes in linkId follow the Updated ESM Items amendment (M1, C1, C4, C5, C7, C8, AO1, AO3, AO6, AO7), which supersedes the ESM Items FINAL bank.",
+    refs: ["esmU", "esm", "d64", "d61", "schema"] },
   mrast: { label: "MRAST", color: "var(--mrast)",
     desc: "Automated multimodal analysis of a diary video by MRAST (Multimodal Risk Assessment Framework, part of SAMF). Feature extraction uses OpenSmile (audio), OpenFace (face) and Stanza/NLTK/Classla (text). The video is deleted afterwards.",
     refs: ["d43", "d51", "d61", "samf", "facs", "openface", "schema"] },
@@ -678,16 +679,25 @@ const INSTRUMENTS = {
   "useq_comp": { label: "USEQ satisfaction (Companion App)", desc: "User Satisfaction Evaluation Questionnaire for the SMILE Companion App. 6 questions from not at all to very much. Withdrawn in March 2025. Note that the source workbook's last question mistakenly refers to the game." },
 };
 
-/* ESM item bank: linkId -> English question + answer meaning
-   (ESM Items FINAL.xlsx, WP7; codes M1, C1-C8, AO1-AO7). */
+/* ESM item bank: linkId -> English question + answer meaning.
+   Transcribed from Updated ESM Items.xlsx (the IRB amendment, WP7), which
+   supersedes ESM Items FINAL.xlsx. The amendment removed C2, C3, AO2, AO4 and
+   AO5, merged the two core beep compositions into one, changed C8_5 from
+   thoughts to feelings and turned AO1 into a multiple choice item without the
+   suppression statement. Entries marked as removed stay resolvable for exports
+   from earlier study phases that used the FINAL bank. */
 const ESM_MOOD = ["I feel happy.", "I feel enthusiastic.", "I feel relaxed.", "I feel content.",
                   "I feel anxious.", "I feel irritated.", "I feel sad.", "I feel insecure."];
 const ESM_EXTRA = ["I feel lonely.", "I feel stressed."];
+const ESM_AO3 = ["I have been aware of my thoughts today.",
+                 "I could easily recognise my emotions today.",
+                 "I found it hard to understand other peoples' thoughts today.",
+                 "I found it easy to understand other people's feelings today."];
 const L7 = "Likert 1 (not at all) - 7 (very much)";
+const ESM_REMOVED = " Removed by the Updated ESM Items amendment, occurs only in earlier exports.";
 const ESM_ITEMS = {
   m1:   { q: "Sleep quality: 'I slept well last night.'", a: "Likert 1 (not at all) - 7 (very well)" },
-  c3:   { q: "Momentary quality of life: 'Right now, I feel satisfied with my life.'", a: L7 },
-  c4:   { q: "Location: 'Right now, I am...'", a: "1 at work / 2 at school-university / 3 at home / 4 at a friends' or family's house / 5 in public transport or car / 6 somewhere else outside / 7 somewhere else inside" },
+  c4:   { q: "Location: 'Right now, I am...'", a: "1 at work / 2 at school-university / 3 at home / 4 at a friends' or families house / 5 in public transport or car / 6 somewhere else outside / 7 somewhere else inside" },
   c5:   { q: "Activity context: 'What am I doing right now?' (select many)", a: "1 working / 2 studying / 3 resting-relaxing / 4 everyday chores / 5 shopping / 6 non-active leisure / 7 active leisure / 8 on the move / 9 social interaction / 10 self-care / 11 eating-drinking" },
   c7:   { q: "Social context: 'Who am I with?' (select many)", a: "1 alone / 2 with others physically / 3 with others online" },
   c7_1a:{ q: "'Right now, I would rather be with others.' (asked when alone)", a: L7 },
@@ -701,21 +711,28 @@ const ESM_ITEMS = {
   c8_2: { q: "'Thinking about the event, I think I have been aware of my thoughts.'", a: L7 },
   c8_3: { q: "'Thinking about the event, I feel recognising my feelings was easy.'", a: L7 },
   c8_4: { q: "'Thinking about the event, it was hard to understand other people's thoughts.'", a: L7 },
-  c8_5: { q: "'Thinking about the event, it was hard to identify other people's thoughts.'", a: L7 },
-  ao_1: { q: "Add-on AO1 emotion regulation: 'Since the last beep...' (e.g. kept calm by breathing, ruminated on feelings, talked to others, distracted, reappraised, suppressed)", a: L7 },
-  ao_2: { q: "Add-on AO2 repetitive negative thinking: 'Since the last beep...' (upsetting memories, negative future situations, paralysed by negative thoughts)", a: L7 },
-  ao_3: { q: "Add-on AO3 reflective functioning (evening only)", a: L7 },
-  ao_4: { q: "Add-on AO4 threat anticipation: 'I think that something unpleasant will happen.'", a: L7 },
-  ao_5: { q: "Add-on AO5 metacognition (around Module 4)", a: L7 },
-  ao_6: { q: "Add-on AO6 social anxiety (around Module 5)", a: L7 },
-  ao_7: { q: "Add-on AO7 self-efficacy (around Module 3)", a: L7 },
+  c8_5: { q: "'Thinking about the event, it was hard to identify other people's feelings.'", a: L7 },
+  ao_1: { q: "AO1 emotion regulation: 'Since the last beep, please select what best describes your experience...' (select many)",
+          a: "1 'I have tried to keep calm by taking deep breaths or relaxing my muscles.' / 2 'I thought about my feelings over and over.' / 3 'I talked to others about my feelings.' / 4 'I distract my attention away from things that make me feel emotional.' / 5 'I tried to change the way I was thinking about my situation.' / 6 'None of the above.'" },
+  ao_3: { q: "AO3 reflective functioning (evening only)", a: L7 },
+  ao_6: { q: "AO6 social anxiety: 'Did you worry about any social interaction since the last beep?' (last two intervention weeks, gates AO6_1 and AO6_2)", a: "yes/no" },
+  ao_6_1: { q: "'I felt my behaviour in social interactions since the last beep was ...'", a: "Likert 1 (very negative) - 7 (very positive)" },
+  ao_6_2: { q: "'I worry about what other people will think of me.'", a: L7 },
+  ao_7: { q: "AO7 self efficacy (evening): 'Despite the obstacles I encounter, I can handle whatever comes my way.'",
+          a: "documented as 1 (not at all true) - 4 (exactly true), but the German source column says 1 - 7 and exports contain values up to 7" },
+  c3:   { q: "Momentary quality of life: 'Right now, I feel satisfied with my life.'" + ESM_REMOVED, a: L7 },
+  ao_2: { q: "AO2 repetitive negative thinking (upsetting memories, negative future situations, paralysed by negative thoughts)." + ESM_REMOVED, a: L7 },
+  ao_4: { q: "AO4 threat anticipation: 'I think that something unpleasant will happen.'" + ESM_REMOVED, a: L7 },
+  ao_5: { q: "AO5 metacognition (worry helps, attention to thinking, thoughts over and over)." + ESM_REMOVED, a: L7 },
 };
 function esmItemInfo(linkId) {
   const id = (linkId || "").toLowerCase();
   const mood = id.match(/^c1_(\d+)$/);
   if (mood && ESM_MOOD[+mood[1]]) return { q: "Mood: '" + ESM_MOOD[+mood[1]] + "'", a: L7 };
   const extra = id.match(/^c2_(\d+)$/);
-  if (extra && ESM_EXTRA[+extra[1]]) return { q: "Mood (extra): '" + ESM_EXTRA[+extra[1]] + "'", a: L7 };
+  if (extra && ESM_EXTRA[+extra[1]]) return { q: "Mood (extra): '" + ESM_EXTRA[+extra[1]] + "'" + ESM_REMOVED, a: L7 };
+  const ao3 = id.match(/^ao_3_(\d+)$/);
+  if (ao3 && ESM_AO3[+ao3[1]]) return { q: "AO3 reflective functioning: '" + ESM_AO3[+ao3[1]] + "'", a: L7 };
   if (ESM_ITEMS[id]) return ESM_ITEMS[id];
   const aoSub = id.match(/^(ao_\d)_(\d+)$/);
   if (aoSub && ESM_ITEMS[aoSub[1]]) {
@@ -725,12 +742,13 @@ function esmItemInfo(linkId) {
   return null;
 }
 
+const ESM_CORE_DESC = "Core beep. Since the Updated ESM Items amendment all three daytime beeps share one composition: momentary mood (8 adjectives, 7 point Likert), location, activity, social context with its branches, stress coping and the emotion regulation choice (AO1). The social anxiety add on (AO6) joins during the last two intervention weeks.";
 const ESM_LABEL = {
-  esm_morning: { label: "ESM morning (sleep)", desc: "Morning prompt: sleep quality item M1 ('I slept well last night', 7-point Likert)." },
-  esm_core1:   { label: "ESM core beep 1", desc: "Core beep: momentary mood (8 adjectives, 7-point Likert), context and coping items from the ESM item bank." },
-  esm_core2:   { label: "ESM core beep 2", desc: "Core beep: momentary mood, quality of life, location, activity, social context, stress coping." },
-  esm_core3:   { label: "ESM core beep 3", desc: "Core beep: momentary mood and context items." },
-  esm_evening: { label: "ESM evening (reflective)", desc: "Evening prompt: adds reflective-functioning items (AO3) to the core set." },
+  esm_morning: { label: "ESM morning (sleep)", desc: "Morning prompt with the single sleep quality item M1 ('I slept well last night.', 7 point Likert)." },
+  esm_core1:   { label: "ESM core beep 1", desc: ESM_CORE_DESC },
+  esm_core2:   { label: "ESM core beep 2", desc: ESM_CORE_DESC },
+  esm_core3:   { label: "ESM core beep 3", desc: ESM_CORE_DESC },
+  esm_evening: { label: "ESM evening (reflective)", desc: "Evening prompt: mood and context without the stress coping branch, plus emotion regulation (AO1), reflective functioning (AO3) and self efficacy (AO7)." },
 };
 
 /* ============================== parsing helpers ============================== */
