@@ -23,19 +23,30 @@ A load report under the header lists each file with the number of participants
 it holds, and names any file that could not be read, with the reason. The report
 stays visible after loading and can be hidden.
 
-Then: pick a study file on the left, pick a participant, and read their timeline.
-Selecting a study reads its participants from the file at that moment. Only the
-selected study is held in memory, so a folder of any size can be opened at once,
-and single files far beyond what a browser can hold as one string work too.
-The strip above the timeline zooms with the scroll wheel, pans by dragging, and
-resets on double click. Clicking a mark selects the matching event, and every
-event expands to show its meaning, its units, the documents it is defined in,
-and its raw JSON.
+The study files on the left are a selection. With nothing selected, every file
+is in view. Clicking files adds them to or removes them from the view, and
+"clear" returns to all. Participants exported in several files, for example one
+per study sequence, are merged into one participant with a cumulative timeline
+and cumulative game progress. Each participant and event names the file it
+comes from.
+
+Reading a file derives the events of its participants and keeps only those,
+so an entire dataset fits in memory. Small selections are read as soon as they
+are made. Large ones, including a large folder with nothing selected, show an
+overview first, and a button in that overview reads the files when wanted.
+Single files far beyond what a browser can hold as one string work too.
+
+Pick a participant to read their timeline. The strip above it zooms with the
+scroll wheel, pans by dragging, and resets on double click. Clicking a mark
+selects the matching event, and every event expands to show its meaning, its
+units, the documents it is defined in, and its raw JSON, read from the file
+when opened.
 
 Exports in which every value is wrapped in a one element array, as some
-processing pipelines produce, are recognized and normalized on load. The load
-report says when this happened. Exports in the documented format are read as
-they are.
+processing pipelines produce, are recognized and normalized on load. So are
+exports nested inside an `export_data` wrapper next to an `export_metadata`
+block. The load report says which form a file had. Exports in the documented
+format are read as they are.
 
 ## Everything stays on your machine
 

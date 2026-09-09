@@ -118,6 +118,24 @@
   }
   .study:hover { background: var(--panel); }
   .study.active { background: var(--panel-2); border-color: var(--line); }
+  .study .check {
+    float: right; width: 12px; height: 12px; margin-top: 3px; border-radius: 3px;
+    border: 1px solid var(--line); background: transparent;
+  }
+  .study.active .check { background: var(--amber); border-color: var(--amber); }
+  .rail-head button {
+    font: inherit; font-size: 10px; letter-spacing: 0; text-transform: none; color: var(--dim); white-space: nowrap;
+    background: none; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; cursor: pointer; margin-left: 8px;
+  }
+  .rail-head button:hover { color: var(--text); border-color: var(--amber); }
+  .pt .files { color: var(--faint); font-size: 10px; }
+  #pt-header .loadblock { margin-top: 14px; }
+  #pt-header .loadblock button {
+    font: inherit; color: var(--bright); background: var(--panel-2); border: 1px solid var(--amber);
+    border-radius: 6px; padding: 7px 14px; cursor: pointer;
+  }
+  #pt-header .loadblock button:hover { background: var(--panel); }
+  #pt-header .loadblock .note { color: var(--dim); font-size: 11px; margin-top: 6px; }
   .study .country {
     font-size: 10px; letter-spacing: .16em; color: var(--amber);
     text-transform: uppercase;
@@ -181,6 +199,19 @@
     border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
     border-radius: 4px; padding: 0 6px;
   }
+  #pt-header .notefact {
+    color: var(--dim); cursor: help;
+    border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+    border-radius: 4px; padding: 0 6px;
+  }
+  #pt-header .adh { margin-top: 14px; font-size: 11px; }
+  #pt-header .adh table { border-collapse: collapse; margin-top: 4px; }
+  #pt-header .adh th { color: var(--faint); font-weight: 500; text-align: right; padding: 2px 12px 2px 0; }
+  #pt-header .adh th:first-child { text-align: left; }
+  #pt-header .adh td { padding: 2px 12px 2px 0; color: var(--dim); }
+  #pt-header .adh td.k { color: var(--text); white-space: nowrap; }
+  #pt-header .adh td.num { text-align: right; color: var(--text); }
+  #pt-header .adh td.note { color: var(--faint); }
   #pt-header .coverage { margin-top: 14px; font-size: 11px; }
   #pt-header .cov-row { display: flex; gap: 10px; margin-top: 3px; }
   #pt-header .cov-cat { color: var(--text); white-space: nowrap; }
@@ -462,7 +493,7 @@
     </div>
 
     <div class="rail" id="studies-rail" hidden>
-      <div class="rail-head">Study files <span class="count" id="studies-count"></span></div>
+      <div class="rail-head">Study files <span class="count" id="studies-count"></span><button id="studies-clear" hidden title="Show all study files again">clear</button></div>
       <div class="rail-body" id="studies-list"></div>
     </div>
     <div class="rail" id="pts-rail" hidden>
@@ -660,19 +691,6 @@ function moduleProgress(events) {
   };
 }
 
-/* Participants per progress bin: no game interaction, reached M1..M5, completed. */
-function studyHistogram(study) {
-  if (study.histogram) return study.histogram;
-  const bins = { none: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, done: 0 };
-  for (const p of study.patients) {
-    ensureEvents(p);
-    if (!p.progress) bins.none++;
-    else if (p.progress.completed) bins.done++;
-    else bins[p.progress.max]++;
-  }
-  study.histogram = bins;
-  return bins;
-}
 
 /* Time phases: Baseline until first gameplay, then one phase per module
    (starting at the first game event of that module). */
@@ -937,11 +955,19 @@ function findActivities(nm) {
       || (nm.family === "Npc" ? ACTIVITIES["Npc|all"] : null);
 }
 
+function mrastCoding(resource) {
+  return resource.section && resource.section[0] && resource.section[0].code.coding[0] || {};
+}
+
+function mrastPayloadOf(entry) {
+  return parsePythonRepr(mrastCoding(entry.resource || {}).display);
+}
+
 function extractEvents(patient) {
   const ev = [];
   const res = patient.detailed_resources || {};
 
-  for (const entry of res.game_compositions || []) {
+  for (const [idx, entry] of (res.game_compositions || []).entries()) {
     const r = entry.resource || {};
     let env = null;
     try { env = JSON.parse(r.section[0].code.coding[0].display); } catch (_) {}
@@ -955,7 +981,7 @@ function extractEvents(patient) {
       note: nm.target,
       val: env ? fmtValue(env.MeasurementValue, env.MeasurementUnit) : "",
       search: (env && env.MeasurementName || "") + " game " + (acts ? acts.map(x => x.a).join(" ") : ""),
-      raw: entry,
+      ref: { group: "game_compositions", index: idx },
       about: {
         lead: mt ? mt.desc : null,
         si: mt ? mt.si : (env ? siUnit(env.MeasurementUnit) : ""),
@@ -981,7 +1007,7 @@ function extractEvents(patient) {
     });
   }
 
-  for (const q of res.questionnaire_responses || []) {
+  for (const [idx, q] of (res.questionnaire_responses || []).entries()) {
     const qid = q._questionnaire && q._questionnaire.extension
       && q._questionnaire.extension[0] && q._questionnaire.extension[0].valueString;
     const info = questionnaireInfo(qid);
@@ -1008,7 +1034,7 @@ function extractEvents(patient) {
             + (info.unknown ? " · not in codebook" : ""),
       val: info.kind === "quest" && scored ? `score ${score}` : `${items.length} items`,
       search: (qid || "") + " " + info.label + " questionnaire",
-      raw: q,
+      ref: { group: "questionnaire_responses", index: idx },
       itemRows: rows,
       about: { lead: info.desc || KINDS[info.kind].desc, kindRefs: KINDS[info.kind].refs },
       detail: {
@@ -1019,7 +1045,7 @@ function extractEvents(patient) {
     });
   }
 
-  for (const d of res.document_references || []) {
+  for (const [idx, d] of (res.document_references || []).entries()) {
     const when = parseIso(d.date);
     const att = d.content && d.content[0] && d.content[0].attachment || {};
     ev.push({
@@ -1029,7 +1055,7 @@ function extractEvents(patient) {
       val: "recorded",
       search: "diary video " + d.id,
       videoId: d.id,
-      raw: d,
+      ref: { group: "document_references", index: idx },
       about: { lead: KINDS.video.desc, kindRefs: KINDS.video.refs },
       detail: {
         "Document id": d.id,
@@ -1044,12 +1070,12 @@ function extractEvents(patient) {
   }
 
 
-  for (const entry of res.other_compositions || []) {
+  for (const [idx, entry] of (res.other_compositions || []).entries()) {
     const r = entry.resource || {};
-    const coding = r.section && r.section[0] && r.section[0].code.coding[0] || {};
+    const coding = mrastCoding(r);
     const sys = coding.system || "?";
     const pipe = MRAST_PIPELINE[sys] || { label: sys, desc: KINDS.mrast.desc };
-    const payload = parsePythonRepr(coding.display);
+    const payload = mrastPayloadOf(entry);
     const when = parseIso(r.date);
     const sourceVideo = r.author && r.author[0] && r.author[0].display;
     let val, note;
@@ -1066,8 +1092,7 @@ function extractEvents(patient) {
       note: note || (sourceVideo ? "from " + sourceVideo : ""),
       val,
       search: sys + " mrast " + (sourceVideo || ""),
-      raw: entry,
-      mrastPayload: payload,
+      ref: { group: "other_compositions", index: idx },
       sourceVideo,
       about: { lead: pipe.desc, kindRefs: KINDS.mrast.refs },
       detail: { "Pipeline": sys, "Composition id": r.id, "Source video": sourceVideo },
@@ -1104,7 +1129,7 @@ const TASK_STATES = new Set(["draft", "cancelled"]);
 const MODULE_GROUPS = ["completed_modules", "partially_completed_modules", "not_started_modules"];
 const ENVELOPE_FIELDS = new Set(["MeasurementName", "MeasurementValue", "MeasurementUnit", "Attempt", "Timestamp",
   "TimeTaken", "SessionID", "MeasurementID", "CheckpointID", "SAMF_Status", "UserID", "FilePath"]);
-const EXPORT_FIELDS = new Set(["request_timestamp", "organization_id", "date_range", "organization_info", "organization_summary", "patients"]);
+const EXPORT_FIELDS = new Set(["request_timestamp", "organization_id", "date_range", "organization_info", "organization_summary", "patients", "export_metadata"]);
 const PATIENT_FIELDS = new Set(["patient_basic_info", "organization_info", "resource_summary", "detailed_resources", "raw_fhir_resources"]);
 const RESOURCE_GROUPS = new Set(["document_references", "questionnaire_responses", "game_compositions", "other_compositions"]);
 
@@ -1169,21 +1194,39 @@ function auditEngagement(app, add) {
 
 /* Coverage gaps of a loaded study by category, with the distinct keys and how
    often each occurred. Cached per study. */
-function studyCoverage(study) {
-  if (study.coverage) return study.coverage;
+function newTally() {
   const byCategory = {};
-  const add = (category, key) => {
+  byCategory.add = (category, key) => {
     const cat = byCategory[category] = byCategory[category] || { total: 0, keys: {} };
     cat.total++;
     cat.keys[key] = (cat.keys[key] || 0) + 1;
   };
-  for (const k of Object.keys(study.data)) if (!EXPORT_FIELDS.has(k)) add("export fields not read", k);
-  for (const p of study.patients) {
-    auditParticipant(p.raw, add);
-    if (p.app) auditEngagement(p.app, add);
-  }
-  study.coverage = byCategory;
   return byCategory;
+}
+
+function tallyInto(target, source) {
+  for (const [category, cat] of tallyEntries(source)) {
+    for (const [key, n] of Object.entries(cat.keys)) for (let i = 0; i < n; i++) target.add(category, key);
+  }
+}
+
+function tallyEntries(tally) {
+  return Object.entries(tally).filter(([k]) => k !== "add");
+}
+
+/* Coverage gaps of the studies in scope: what was tallied from the raw records
+   while they were read, plus the engagement records of the merged participants. */
+function scopeCoverage() {
+  const scope = state.scope;
+  if (scope.coverage) return scope.coverage;
+  const tally = newTally();
+  for (const study of scope.studies) if (study.coverage) tallyInto(tally, study.coverage);
+  for (const m of scope.participants) for (const p of m.members) {
+    const app = appOf(p);
+    if (app) auditEngagement(app, tally.add);
+  }
+  scope.coverage = tally;
+  return tally;
 }
 
 /* ============================== state & loading ============================== */
@@ -1191,7 +1234,8 @@ function studyCoverage(study) {
 const state = {
   studies: [],
   engagement: { tasks: new Map(), modules: new Map() },
-  activeStudy: null,
+  selected: new Set(),
+  scope: null,
   activePatient: null,
   filters: new Set(KIND_ORDER),
   search: "",
@@ -1226,6 +1270,7 @@ function describeError(e) {
 }
 
 const KEY_PATIENTS = new TextEncoder().encode("patients");
+const KEY_EXPORT_DATA = new TextEncoder().encode("export_data");
 const KEY_BASIC = new TextEncoder().encode("patient_basic_info");
 const KEY_SUMMARY = new TextEncoder().encode("resource_summary");
 
@@ -1244,18 +1289,19 @@ function parseCapture(parts) {
   return JSON.parse(new TextDecoder().decode(all));
 }
 
-/* Streams an export once and records the byte span of every element of the top
-   level "patients" array, so each participant can later be parsed on its own from
-   a slice of the file. Only the small per-participant header objects are captured
-   during the scan. Files of any size work, since no string ever holds the whole
-   file. Nesting is tracked byte by byte; string contents are skipped, so braces in
-   text do not matter, and multi-byte UTF-8 never collides with the ASCII
-   structure bytes. Returns null when the file has no top level patients array. */
+/* Streams an export once and records the byte span of every element of the
+   "patients" array, so each participant can later be parsed on its own from a
+   slice of the file. The array sits at the top level, or one level down inside
+   an "export_data" wrapper. Only the small per-participant header objects are
+   captured during the scan. Files of any size work, since no string ever holds
+   the whole file. Nesting is tracked byte by byte; string contents are skipped,
+   so braces in text do not matter, and multi-byte UTF-8 never collides with the
+   ASCII structure bytes. Returns null when the file has no patients array. */
 async function indexExport(file) {
   const QUOTE = 34, BACKSLASH = 92, COLON = 58, LBRACE = 123, RBRACE = 125, LBRACKET = 91, RBRACKET = 93;
   const keyBuf = new Uint8Array(64);
   let keyLen = 0, inStr = false, esc = false, depth = 0;
-  let want = null, inPatients = false, arrStart = -1, arrEnd = -1;
+  let want = null, inPatients = false, inExportData = false, arrDepth = -1, arrStart = -1, arrEnd = -1;
   let patient = null, cap = null, capDepth = -1;
   const patients = [];
   const reader = file.stream().getReader();
@@ -1276,16 +1322,19 @@ async function indexExport(file) {
       }
       if (c === QUOTE) { inStr = true; esc = false; keyLen = 0; continue; }
       if (c === COLON) {
-        if (depth === 1 && !inPatients && keyIs(keyBuf, keyLen, KEY_PATIENTS)) want = "patients";
-        else if (patient && depth === 3 && keyIs(keyBuf, keyLen, KEY_BASIC)) want = "basic";
-        else if (patient && depth === 3 && keyIs(keyBuf, keyLen, KEY_SUMMARY)) want = "summary";
+        const exportLevel = depth === 1 || (depth === 2 && inExportData);
+        if (!inPatients && exportLevel && keyIs(keyBuf, keyLen, KEY_PATIENTS)) want = "patients";
+        else if (depth === 1 && keyIs(keyBuf, keyLen, KEY_EXPORT_DATA)) want = "export_data";
+        else if (patient && depth === arrDepth + 2 && keyIs(keyBuf, keyLen, KEY_BASIC)) want = "basic";
+        else if (patient && depth === arrDepth + 2 && keyIs(keyBuf, keyLen, KEY_SUMMARY)) want = "summary";
         else want = null;
         continue;
       }
       if (c === LBRACE || c === LBRACKET) {
-        if (want === "patients" && c === LBRACKET) { inPatients = true; arrStart = base + i; }
-        else if (inPatients && depth === 2 && c === LBRACE) patient = { span: { start: base + i, end: -1 }, basic: null, summary: null };
-        else if (want && patient && depth === 3) { cap = { field: want, parts: [], from: i }; capDepth = depth; }
+        if (want === "patients" && c === LBRACKET) { inPatients = true; arrDepth = depth; arrStart = base + i; }
+        else if (want === "export_data" && c === LBRACE) inExportData = true;
+        else if (inPatients && depth === arrDepth + 1 && c === LBRACE) patient = { span: { start: base + i, end: -1 }, basic: null, summary: null };
+        else if (want && patient && depth === arrDepth + 2) { cap = { field: want, parts: [], from: i }; capDepth = depth; }
         want = null;
         depth++;
         continue;
@@ -1297,13 +1346,15 @@ async function indexExport(file) {
           cap.parts.push(chunk.subarray(cap.from, i + 1));
           patient[cap.field] = parseCapture(cap.parts);
           cap = null;
-        } else if (patient && depth === 2 && c === RBRACE) {
+        } else if (patient && depth === arrDepth + 1 && c === RBRACE) {
           patient.span.end = base + i + 1;
           patients.push(patient);
           patient = null;
-        } else if (inPatients && depth === 1 && c === RBRACKET) {
+        } else if (inPatients && depth === arrDepth && c === RBRACKET) {
           arrEnd = base + i;
           inPatients = false;
+        } else if (inExportData && depth === 1 && c === RBRACE) {
+          inExportData = false;
         }
         continue;
       }
@@ -1344,7 +1395,9 @@ async function readExport(file) {
     if (Array.isArray(json.data[0].user_id)) unwrapScalars(json);
     return { engagement: { kind, records: json.data, org: json.organization_name || null } };
   }
-  const { header, patients } = index;
+  const { header: parsed, patients } = index;
+  const nested = !!(parsed && parsed.export_data && typeof parsed.export_data === "object");
+  const header = nested ? Object.assign({ export_metadata: parsed.export_metadata }, parsed.export_data) : parsed;
   if (!looksLikeExport(header)) return null;
   const wrapped = isArrayWrapped(header);
   if (wrapped) unwrapScalars(header);
@@ -1353,16 +1406,16 @@ async function readExport(file) {
     sequence: header.date_range.sequence_number != null ? String(header.date_range.sequence_number) : sequenceFromName || null,
     key: file.webkitRelativePath || file.name,
     country: header.organization_info.country || "unknown",
-    fileName: file.name, file, data: header, wrapped, loaded: false, loading: null,
+    fileName: file.name, file, data: header, wrapped, nested, loaded: false, loading: null,
     dedupeKey: (header.organization_info.name || "?") + "|" + (header.request_timestamp || file.name),
     patients: patients.map((x, i) => {
       if (!x.basic) throw new Error(`Participant ${i + 1} has no patient_basic_info.`);
       const basic = wrapped ? unwrapScalars(x.basic) : x.basic;
       const counts = x.summary ? (wrapped ? unwrapScalars(x.summary) : x.summary) : {};
       return {
-        span: x.span, raw: null,
+        span: x.span, basic,
         id: basic.patient_id, name: basic.patient_name, gender: basic.gender,
-        lang: basic.communication_language, counts, events: null,
+        lang: basic.communication_language, counts, events: null, app: undefined,
       };
     }),
   };
@@ -1384,7 +1437,6 @@ function addEngagement(engagement) {
 }
 
 async function ingestFiles(files, report, onProgress) {
-  const seen = new Set(state.studies.map(s => s.dedupeKey));
   const exports = files.filter(f => f.name.toLowerCase().endsWith(".json"));
   let n = 0, engagementAdded = false;
   for (const f of exports) {
@@ -1401,11 +1453,18 @@ async function ingestFiles(files, report, onProgress) {
         continue;
       }
       const study = read.study;
-      if (seen.has(study.dedupeKey)) { report.push({ msg: `${f.name}: duplicate of an already loaded export, skipped` }); continue; }
+      const existing = state.studies.find(s => s.dedupeKey === study.dedupeKey);
+      if (existing && study.nested && !existing.nested) {
+        state.studies.splice(state.studies.indexOf(existing), 1);
+        state.selected.delete(existing);
+        report.push({ msg: `${f.name}: replaces ${existing.fileName}, the filtered form of the same export` });
+      } else if (existing) {
+        report.push({ msg: `${f.name}: same export as ${existing.fileName}, skipped` });
+        continue;
+      }
       state.studies.push(study);
-      seen.add(study.dedupeKey);
       report.push({ msg: `${f.name}: loaded (${study.patients.length} participants, ${study.data.organization_info.name}`
-        + (study.wrapped ? ", array-wrapped values normalised)" : ")") });
+        + (study.wrapped ? ", array-wrapped values normalised" : "") + (study.nested ? ", export_data wrapper" : "") + ")" });
     } catch (e) {
       const what = e instanceof SyntaxError ? "not valid JSON" : "failed to load";
       report.push({ bad: true, msg: `${f.name}: ${what} (${describeError(e)})` });
@@ -1413,56 +1472,39 @@ async function ingestFiles(files, report, onProgress) {
   }
   try { state.studies.sort((a, b) => a.country.localeCompare(b.country) || a.fileName.localeCompare(b.fileName)); }
   catch (e) { report.push({ bad: true, msg: `Sorting the study list failed (${describeError(e)})` }); }
-  if (engagementAdded) for (const s of state.studies) if (s.loaded) clearDerived(s);
+  if (engagementAdded) refreshEngagement();
 }
 
-/* Parses every participant of the study from its slice of the file. Stops early
-   and releases what it read when another study becomes active meanwhile. */
+/* Reads one participant's record from its slice of the file. */
+async function readParticipantRaw(p) {
+  const raw = JSON.parse(await p.study.file.slice(p.span.start, p.span.end).text());
+  return p.study.wrapped ? unwrapScalars(raw) : raw;
+}
+
+/* Reads every participant of the study, derives the events and drops the raw
+   record again, so a study costs its events and nothing more. Raw records are
+   re-read from the file when a view needs one. */
 async function ensureStudyLoaded(study, onProgress) {
   if (study.loaded) return;
   if (!study.loading) {
     study.loading = (async () => {
+      study.coverage = newTally();
+      for (const k of Object.keys(study.data)) if (!EXPORT_FIELDS.has(k)) study.coverage.add("export fields not read", k);
       let n = 0;
       for (const p of study.patients) {
-        if (state.activeStudy !== study) { unloadStudy(study); return; }
-        const raw = JSON.parse(await study.file.slice(p.span.start, p.span.end).text());
-        p.raw = study.wrapped ? unwrapScalars(raw) : raw;
+        if (!p.events) deriveParticipant(p, await readParticipantRaw(p), study.coverage.add);
         if (++n % 25 === 0) onProgress(n, study.patients.length);
       }
-      study.loaded = state.activeStudy === study;
-      if (!study.loaded) unloadStudy(study);
+      study.loaded = true;
     })();
   }
   try { await study.loading; }
-  catch (e) { unloadStudy(study); throw e; }
   finally { study.loading = null; }
 }
 
-/* Drops everything derived from the raw records, so it is rebuilt on next use. */
-function clearDerived(study) {
-  for (const p of study.patients) {
-    p.events = null; p.phases = null; p.progress = null; p.app = null;
-    p.kindCounts = null; p.countMismatch = null; p.outcomesStripped = false; p.loadError = null;
-  }
-  study.merged = null;
-  study.histogram = null;
-  study.coverage = null;
-}
-
-function unloadStudy(study) {
-  clearDerived(study);
-  for (const p of study.patients) p.raw = null;
-  study.loaded = false;
-}
-
-async function selectStudy(study) {
-  const previous = state.activeStudy;
-  state.activeStudy = study;
-  state.activePatient = null;
-  state.selectedIdx = null;
-  if (previous && previous !== study) unloadStudy(previous);
-  if (!study.loaded) {
-    renderAll();
+async function loadStudies(studies) {
+  for (const study of studies) {
+    if (study.loaded) continue;
     showBusy(`Reading ${study.fileName}`, `${study.patients.length} participants`);
     const line = appendReport({ msg: `${study.fileName}: reading participants` });
     try {
@@ -1474,9 +1516,157 @@ async function selectStudy(study) {
     } catch (e) {
       updateReport(line, { bad: true, msg: `${study.fileName}: could not read participants (${describeError(e)})` });
     }
-    if (state.activeStudy !== study) return;
   }
-  await renderBusy(`Preparing ${study.data.organization_info.name}`, "deriving events and the timeline");
+}
+
+/* The scope is the set of studies in view: the selected ones, or all of them
+   when nothing is selected. Participants are merged across the files of the
+   scope by id, so a person exported in several sequences is one participant. */
+const AUTO_LOAD_BYTES = 200 * 1024 * 1024;
+
+function scopeStudies() {
+  return state.selected.size ? state.studies.filter(s => state.selected.has(s)) : state.studies.slice();
+}
+
+function scopeBytes(studies) {
+  return studies.reduce((n, s) => n + s.file.size, 0);
+}
+
+function buildScope() {
+  const studies = scopeStudies();
+  const loaded = studies.length > 0 && studies.every(s => s.loaded);
+  const byId = new Map();
+  for (const s of studies) {
+    for (const p of s.patients) {
+      let m = byId.get(p.id);
+      if (!m) { m = { id: p.id, name: p.name, gender: p.gender, lang: p.lang, members: [] }; byId.set(p.id, m); }
+      m.members.push(p);
+    }
+  }
+  const participants = [...byId.values()];
+  for (const m of participants) mergeMembers(m, loaded);
+  state.scope = { studies, participants, loaded, events: null, histogram: null, coverage: null };
+}
+
+function sumCounts(objects) {
+  const out = {};
+  for (const o of objects) for (const [k, v] of Object.entries(o || {})) if (typeof v === "number") out[k] = (out[k] || 0) + v;
+  return out;
+}
+
+function fileLabel(p) {
+  return `${p.study.data.organization_info.name}${p.study.sequence != null ? " sequence " + p.study.sequence : ""}`;
+}
+
+function mergeMembers(m, loaded) {
+  m.counts = sumCounts(m.members.map(p => p.counts));
+  m.basic = m.members[0].basic;
+  m.app = mergeApps(m.members);
+  const errors = m.members.filter(p => p.loadError).map(p => `${fileLabel(p)}: ${p.loadError}`);
+  m.loadError = errors.length ? errors.join("; ") : null;
+  if (!loaded) { m.events = null; return; }
+  const events = [];
+  for (const p of m.members) for (const e of p.events || []) { e.pt = m; events.push(e); }
+  events.sort((a, b) => (a.when || 0) - (b.when || 0));
+  m.events = events;
+  m.phases = computePhases(events);
+  if (m.phases.length === 1 && m.app && m.app.gameWindows.length) m.phases = phasesFromWindows(m.app.gameWindows);
+  m.progress = moduleProgress(events);
+  m.kindCounts = sumCounts(m.members.map(p => p.kindCounts));
+  const several = m.members.length > 1;
+  const mismatches = [];
+  for (const p of m.members) for (const x of p.countMismatch || []) mismatches.push(several ? `${fileLabel(p)}, ${x}` : x);
+  m.countMismatch = mismatches.length ? mismatches : null;
+  m.outcomesStripped = m.members.some(p => p.outcomesStripped);
+}
+
+function mergeApps(members) {
+  const apps = members.map(appOf).filter(Boolean);
+  if (!apps.length) return null;
+  const adherence = {};
+  let esmBeyondExport = 0;
+  const windows = new Map();
+  for (const a of apps) {
+    for (const [cat, x] of Object.entries(a.adherence)) {
+      const t = adherence[cat] = adherence[cat] || { completed: 0, missed: 0, pending: 0, canceled: 0, total: 0 };
+      for (const k of Object.keys(t)) t[k] += x[k];
+    }
+    esmBeyondExport += a.esmBeyondExport;
+    for (const w of a.gameWindows) windows.set(w.module + "|" + +w.from, w);
+  }
+  const first = apps.find(a => a.task) || apps[0];
+  return {
+    task: first.task, modules: first.modules, adherence, esmBeyondExport,
+    battery: first.battery, registeredAt: first.registeredAt,
+    currentModule: first.currentModule, currentSequence: first.currentSequence,
+    sequenceSlice: apps.every(a => a.sequenceSlice),
+    gameWindows: [...windows.values()].sort((a, b) => a.module - b.module),
+  };
+}
+
+function scopeEvents() {
+  const scope = state.scope;
+  if (!scope.events) {
+    const all = [];
+    for (const m of scope.participants) all.push(...(m.events || []));
+    all.sort((a, b) => (a.when || 0) - (b.when || 0));
+    scope.events = all;
+  }
+  return scope.events;
+}
+
+/* Participants per progress bin: no game interaction, reached M1..M5, completed. */
+function scopeHistogram() {
+  const scope = state.scope;
+  if (scope.histogram) return scope.histogram;
+  const bins = { none: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, done: 0 };
+  for (const m of scope.participants) {
+    if (!m.progress) bins.none++;
+    else if (m.progress.completed) bins.done++;
+    else bins[m.progress.max]++;
+  }
+  scope.histogram = bins;
+  return bins;
+}
+
+let scopeToken = 0;
+
+/* Rebuilds the view for the current selection. Small scopes are read at once,
+   large ones wait for the button in the overview. */
+async function applyScope() {
+  const token = ++scopeToken;
+  state.activePatient = null;
+  state.selectedIdx = null;
+  buildScope();
+  const pending = state.scope.studies.filter(s => !s.loaded);
+  if (pending.length && scopeBytes(pending) <= AUTO_LOAD_BYTES) {
+    renderAll();
+    await loadStudies(pending);
+    if (token !== scopeToken) return;
+    buildScope();
+  }
+  await renderBusy("Preparing the view", `${state.scope.participants.length} participants`);
+}
+
+async function loadScope() {
+  const token = ++scopeToken;
+  renderAll();
+  await loadStudies(state.scope.studies.filter(s => !s.loaded));
+  if (token !== scopeToken) return;
+  buildScope();
+  await renderBusy("Preparing the view", `${state.scope.participants.length} participants`);
+}
+
+function toggleStudy(study) {
+  if (state.selected.has(study)) state.selected.delete(study);
+  else state.selected.add(study);
+  applyScope();
+}
+
+/* Engagement records arrived after studies were read: app facts and the
+   scheduled phases depend on them, the events do not. */
+function refreshEngagement() {
+  for (const s of state.studies) for (const p of s.patients) { p.app = undefined; if (p.events) p.phases = participantPhases(p); }
 }
 
 function entryToFiles(entry) {
@@ -1513,17 +1703,20 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-function ensureEvents(p) {
-  if (!p.raw) return [];
-  if (!p.events) {
-    try { deriveParticipant(p); }
-    catch (e) {
-      p.events = []; p.phases = computePhases([]); p.progress = null; p.kindCounts = {}; p.countMismatch = null;
-      p.loadError = describeError(e);
-      appendReport({ bad: true, msg: `${p.name}: participant data could not be interpreted (${p.loadError})` });
+function appOf(p) {
+  if (p.app === undefined) {
+    p.app = companionData(p);
+    if (p.app && p.kindCounts && p.app.sequenceSlice && p.app.adherence.Esm) {
+      p.app.esmBeyondExport = Math.max(0, p.app.adherence.Esm.completed - (p.kindCounts.esm || 0));
     }
   }
-  return p.events;
+  return p.app;
+}
+
+function participantPhases(p) {
+  const phases = computePhases(p.events);
+  const app = appOf(p);
+  return phases.length === 1 && app && app.gameWindows.length ? phasesFromWindows(app.gameWindows) : phases;
 }
 
 /* What the engagement exports say about one participant: adherence counts for
@@ -1583,31 +1776,42 @@ function phasesFromWindows(windows) {
   return phases;
 }
 
-function deriveParticipant(p) {
-  p.events = extractEvents(p.raw);
-  for (const e of p.events) e.pt = p;
-  p.app = companionData(p);
-  p.phases = computePhases(p.events);
-  if (p.phases.length === 1 && p.app && p.app.gameWindows.length) p.phases = phasesFromWindows(p.app.gameWindows);
-  p.progress = moduleProgress(p.events);
-  p.kindCounts = {};
-  for (const e of p.events) p.kindCounts[e.kind] = (p.kindCounts[e.kind] || 0) + 1;
-  const kc = p.kindCounts, rs = p.counts;
-  const mismatches = [];
-  const expect = [
-    ["game measurements", kc.game || 0, rs.game_compositions_count],
-    ["questionnaires", (kc.quest || 0) + (kc.esm || 0), rs.questionnaire_responses_count],
-    ["diary videos", kc.video || 0, rs.document_references_count],
-    ["MRAST analyses", kc.mrast || 0, rs.other_compositions_count],
-  ];
-  for (const [label, actual, summary] of expect) {
-    if (actual !== summary) mismatches.push(`${label}: summary says ${summary}, found ${actual}`);
+/* Derives everything the views need from one raw participant record. The
+   events keep references to their records, not the records themselves. */
+function deriveParticipant(p, raw, addGap) {
+  try {
+    const events = extractEvents(raw);
+    for (const e of events) e.owner = p;
+    p.events = events;
+    p.kindCounts = {};
+    for (const e of events) p.kindCounts[e.kind] = (p.kindCounts[e.kind] || 0) + 1;
+    const kc = p.kindCounts, rs = p.counts;
+    const mismatches = [];
+    const expect = [
+      ["game measurements", kc.game || 0, rs.game_compositions_count],
+      ["questionnaires", (kc.quest || 0) + (kc.esm || 0), rs.questionnaire_responses_count],
+      ["diary videos", kc.video || 0, rs.document_references_count],
+      ["MRAST analyses", kc.mrast || 0, rs.other_compositions_count],
+    ];
+    for (const [label, actual, summary] of expect) {
+      if (actual !== summary) mismatches.push(`${label}: summary says ${summary}, found ${actual}`);
+    }
+    p.countMismatch = mismatches.length ? mismatches : null;
+    p.outcomesStripped = expect.some(([label, actual, summary]) => label === "questionnaires" && summary > actual);
+    p.app = undefined;
+    p.phases = participantPhases(p);
+    auditParticipant(raw, addGap);
+  } catch (e) {
+    p.events = []; p.kindCounts = {}; p.countMismatch = null; p.outcomesStripped = false; p.phases = computePhases([]);
+    p.loadError = describeError(e);
+    appendReport({ bad: true, msg: `${p.name}: participant data could not be interpreted (${p.loadError})` });
   }
-  p.countMismatch = mismatches.length ? mismatches : null;
-  p.outcomesStripped = expect.some(([label, actual, summary]) => label === "questionnaires" && summary > actual);
-  if (p.app && p.app.sequenceSlice && p.app.adherence.Esm) {
-    p.app.esmBeyondExport = Math.max(0, p.app.adherence.Esm.completed - (kc.esm || 0));
-  }
+}
+
+/* The raw record behind an event, re-read from the file. */
+async function readEventRaw(e) {
+  const raw = await readParticipantRaw(e.owner);
+  return raw.detailed_resources[e.ref.group][e.ref.index];
 }
 
 /* Participant names only match the search in the merged study view, where
@@ -1617,21 +1821,10 @@ function eventSearchText(e) {
   return (e.search + " " + e.title + " " + e.note + pt).toLowerCase();
 }
 
-/* All events of a study, across participants, time sorted. Cached per study. */
-function mergedEvents(study) {
-  if (!study.merged) {
-    const all = [];
-    for (const p of study.patients) all.push(...ensureEvents(p));
-    all.sort((a, b) => (a.when || 0) - (b.when || 0));
-    study.merged = all;
-  }
-  return study.merged;
-}
-
 function computeShown() {
   let events;
-  if (state.activePatient) events = ensureEvents(state.activePatient);
-  else if (state.activeStudy && state.activeStudy.loaded) events = mergedEvents(state.activeStudy);
+  if (state.activePatient) events = state.activePatient.events || [];
+  else if (state.scope && state.scope.loaded) events = scopeEvents();
   else return [];
   const q = state.search.trim().toLowerCase();
   let shown = events.filter(e => state.filters.has(e.kind));
@@ -1643,24 +1836,38 @@ function renderStudies() {
   const list = $("#studies-list");
   list.replaceChildren();
   for (const s of state.studies) {
-    const b = el("button", "study" + (s === state.activeStudy ? " active" : ""));
+    const b = el("button", "study" + (state.selected.has(s) ? " active" : ""));
     const info = s.data.organization_info;
     const range = s.data.date_range || {};
     b.append(
+      el("span", "check"),
       el("div", "country", s.country),
       el("div", "org", info.name || s.fileName),
       el("div", "meta", `${s.patients.length} participants · ${range.from || "?"} → ${range.to || "?"}`
         + (range.sequence_number != null ? ` · sequence ${range.sequence_number}` : "")),
       el("div", "meta", s.key),
     );
-    b.onclick = () => selectStudy(s);
+    b.title = "Click to add to or remove from the view. With nothing selected, all files are in view.";
+    b.onclick = () => toggleStudy(s);
     list.append(b);
   }
-  $("#studies-count").textContent = String(state.studies.length);
-  const totalP = state.studies.reduce((n, s) => n + s.patients.length, 0);
+  $("#studies-count").textContent = state.selected.size ? `${state.selected.size} of ${state.studies.length}` : String(state.studies.length);
+  $("#studies-clear").hidden = !state.selected.size;
+  const ids = new Set();
+  for (const s of state.studies) for (const p of s.patients) ids.add(p.id);
   const app = state.engagement.tasks.size ? ` · <b>${state.engagement.tasks.size}</b> app records` : "";
   $("#global-stats").innerHTML = state.studies.length
-    ? `<b>${state.studies.length}</b> study files · <b>${totalP}</b> participants${app}` : "";
+    ? `<b>${state.studies.length}</b> study files · <b>${ids.size}</b> participants${app}` : "";
+}
+
+/* "GER-ST seq 2, 3": the files a merged participant comes from. */
+function memberLabel(m) {
+  const bySite = {};
+  for (const p of m.members) {
+    const site = p.study.data.organization_info.name;
+    (bySite[site] = bySite[site] || []).push(p.study.sequence != null ? p.study.sequence : "?");
+  }
+  return Object.entries(bySite).map(([site, seqs]) => `${site} seq ${seqs.join(", ")}`).join(" · ");
 }
 
 function kindDots(kindCounts) {
@@ -1679,19 +1886,21 @@ function kindDots(kindCounts) {
 function renderPatients() {
   const list = $("#pts-list");
   list.replaceChildren();
-  if (!state.activeStudy) {
-    list.append(el("div", "placeholder", "Select a study file"));
+  const scope = state.scope;
+  if (!scope || !scope.studies.length) {
+    list.append(el("div", "placeholder", "No study file in view"));
     $("#pts-count").textContent = "";
     return;
   }
-  const pts = state.activeStudy.patients;
+  const pts = scope.participants;
   $("#pts-count").textContent = String(pts.length);
-  if (!state.activeStudy.loaded) {
-    list.append(el("div", "placeholder", "Reading participants"));
+  if (!scope.loaded) {
+    list.append(el("div", "placeholder", scope.studies.some(s => s.loading)
+      ? "Reading participants" : "Participants not read yet. Use the button in the overview."));
     return;
   }
+  const several = scope.studies.length > 1;
   for (const p of pts) {
-    ensureEvents(p);
     const b = el("button", "pt" + (p === state.activePatient ? " active" : ""));
     const sub = el("div", "sub");
     sub.append(
@@ -1717,6 +1926,7 @@ function renderPatients() {
       sub.append(warn);
     }
     b.append(el("div", "name", p.name), sub, kindDots(p.kindCounts));
+    if (several) b.append(el("div", "files", memberLabel(p)));
     if (p.loadError) b.append(el("div", "err", p.loadError));
     b.onclick = () => { state.activePatient = p; state.selectedIdx = null; strip.resetZoom(); renderAll(); };
     list.append(b);
@@ -1931,42 +2141,12 @@ function detailNode(e) {
     box.append(t);
   }
 
-  if (e.mrastPayload && !e.mrastPayload._raw) {
-    const flat = e.mrastPayload.Visual || e.mrastPayload.Speech || e.mrastPayload;
-    if (Array.isArray(flat.aus) && flat.aus.length) {
-      const keys = Object.keys(flat.aus[0] || {}).filter(k => k.endsWith("_r"));
-      if (keys.length) {
-        box.append(el("div", "k",
-          `Per-frame action-unit intensity, ${flat.aus.length} frames. Rows = AUs, x = time, brightness = intensity 0-5.`));
-        box.append(auHeatmap(flat.aus, keys));
-        const t = el("table", "items");
-        const hr = el("tr"); hr.append(el("th", null, "AU (intensity 0-5)"), el("th", null, "mean"), el("th", null, "max"));
-        t.append(hr);
-        for (const k of keys) {
-          const vals = flat.aus.map(f => f[k] || 0);
-          const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
-          const tr = el("tr");
-          const nameCell = el("td", null, auLabel(k));
-          nameCell.title = k;
-          tr.append(nameCell, el("td", "num", mean.toFixed(3)), el("td", "num", Math.max(...vals).toFixed(2)));
-          t.append(tr);
-        }
-        box.append(t);
-      }
-    } else if (!Array.isArray(flat.aus)) {
-      const entries = Object.entries(flat);
-      if (entries.length) {
-        const t = el("table", "items");
-        for (const [k, v] of entries) {
-          const tr = el("tr");
-          tr.append(el("td", null, k), el("td", "num", typeof v === "number" ? String(v) : JSON.stringify(v)));
-          t.append(tr);
-        }
-        box.append(t);
-      }
-    }
-  } else if (e.mrastPayload && e.mrastPayload._raw) {
-    box.append(el("pre", null, e.mrastPayload._raw.slice(0, 4000)));
+  if (e.kind === "mrast") {
+    const holder = el("div", null, "reading the analysis");
+    box.append(holder);
+    readEventRaw(e)
+      .then(entry => holder.replaceWith(mrastBlock(mrastPayloadOf(entry))))
+      .catch(err => { holder.textContent = `Could not read the analysis (${describeError(err)})`; });
   }
 
   const about = aboutNode(e);
@@ -1978,10 +2158,59 @@ function detailNode(e) {
   raw.addEventListener("toggle", () => {
     if (raw.open && !raw.dataset.done) {
       raw.dataset.done = "1";
-      raw.append(el("pre", null, JSON.stringify(e.raw, null, 2)));
+      const pre = el("pre", null, "reading the file");
+      raw.append(pre);
+      readEventRaw(e)
+        .then(entry => { pre.textContent = JSON.stringify(entry, null, 2); })
+        .catch(err => { pre.textContent = `Could not read the record (${describeError(err)})`; });
     }
   });
   box.append(raw);
+  return box;
+}
+
+/* The MRAST payload of an analysis event as a heatmap and table, or as a
+   feature table. */
+function mrastBlock(payload) {
+  const box = el("div");
+  if (payload && !payload._raw) {
+  const flat = payload.Visual || payload.Speech || payload;
+  if (Array.isArray(flat.aus) && flat.aus.length) {
+    const keys = Object.keys(flat.aus[0] || {}).filter(k => k.endsWith("_r"));
+    if (keys.length) {
+      box.append(el("div", "k",
+        `Per-frame action-unit intensity, ${flat.aus.length} frames. Rows = AUs, x = time, brightness = intensity 0-5.`));
+      box.append(auHeatmap(flat.aus, keys));
+      const t = el("table", "items");
+      const hr = el("tr"); hr.append(el("th", null, "AU (intensity 0-5)"), el("th", null, "mean"), el("th", null, "max"));
+      t.append(hr);
+      for (const k of keys) {
+        const vals = flat.aus.map(f => f[k] || 0);
+        const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
+        const tr = el("tr");
+        const nameCell = el("td", null, auLabel(k));
+        nameCell.title = k;
+        tr.append(nameCell, el("td", "num", mean.toFixed(3)), el("td", "num", Math.max(...vals).toFixed(2)));
+        t.append(tr);
+      }
+      box.append(t);
+    }
+  } else if (!Array.isArray(flat.aus)) {
+    const entries = Object.entries(flat);
+    if (entries.length) {
+      const t = el("table", "items");
+      for (const [k, v] of entries) {
+        const tr = el("tr");
+        tr.append(el("td", null, k), el("td", "num", typeof v === "number" ? String(v) : JSON.stringify(v)));
+        t.append(tr);
+      }
+      box.append(t);
+    }
+  }
+} else if (payload && payload._raw) {
+  box.append(el("pre", null, payload._raw.slice(0, 4000)));
+}
+
   return box;
 }
 
@@ -2011,7 +2240,7 @@ function renderTimeline() {
   tl.replaceChildren();
   renderMoreRows = null;
   if (timelineObserver) { timelineObserver.disconnect(); timelineObserver = null; }
-  if (!state.activePatient && !state.activeStudy) return;
+  if (!state.activePatient && !(state.scope && state.scope.studies.length)) return;
   let shown = computeShown();
   if (!state.ascending) shown = [...shown].reverse();
 
@@ -2108,25 +2337,38 @@ function renderTimeline() {
   renderMoreRows();
 }
 
-function renderStudyOverview() {
+function renderScopeOverview() {
   const h = $("#pt-header");
-  const s = state.activeStudy;
-  const info = s.data.organization_info;
-  const sum = s.data.organization_summary;
-  const totals = sum.resource_totals || {};
-  const who = el("div", "who", `${info.name} - ${info.country}`);
-  const facts = el("div", "facts");
+  const scope = state.scope;
+  const studies = scope.studies;
+  const single = studies.length === 1 ? studies[0] : null;
   const fact = (k, v) => { const n = el("span"); n.innerHTML = `${k} <b>${v}</b>`; return n; };
-  facts.append(
-    fact("organization", `${info.reference} (id ${s.data.organization_id})`),
-    fact("export generated", (s.data.request_timestamp || "?").replace("T", " ").slice(0, 16)),
-    fact("date range", `${s.data.date_range.from} → ${s.data.date_range.to}`),
-    fact("participants", sum.patient_count),
-  );
-  if (s.data.date_range.sequence_number != null) {
-    const desc = s.data.date_range.sequence_description;
-    facts.append(fact("sequence", s.data.date_range.sequence_number + (desc ? ` (${desc})` : "")));
+  const who = el("div", "who", single
+    ? `${single.data.organization_info.name} - ${single.data.organization_info.country}`
+    : (state.selected.size ? `${studies.length} study files` : `All ${studies.length} study files`));
+  const facts = el("div", "facts");
+  const froms = studies.map(s => s.data.date_range && s.data.date_range.from).filter(Boolean).sort();
+  const tos = studies.map(s => s.data.date_range && s.data.date_range.to).filter(Boolean).sort();
+  if (single) {
+    const info = single.data.organization_info;
+    facts.append(
+      fact("organization", `${info.reference} (id ${single.data.organization_id})`),
+      fact("export generated", (single.data.request_timestamp || "?").replace("T", " ").slice(0, 16)),
+    );
+  } else {
+    const sites = new Set(studies.map(s => s.data.organization_info.name));
+    const seqs = new Set(studies.map(s => s.sequence).filter(x => x != null));
+    facts.append(fact("sites", sites.size), fact("sequence numbers", [...seqs].sort().join(", ") || "?"));
   }
+  facts.append(fact("date range", `${froms[0] || "?"} → ${tos[tos.length - 1] || "?"}`));
+  facts.append(fact("participants", scope.participants.length));
+  if (!single) facts.append(fact("in several files", scope.participants.filter(m => m.members.length > 1).length));
+  if (single && single.data.date_range.sequence_number != null) {
+    const desc = single.data.date_range.sequence_description;
+    facts.append(fact("sequence", single.data.date_range.sequence_number + (desc ? ` (${desc})` : "")));
+  }
+  const totals = sumCounts(studies.map(s => (s.data.organization_summary || {}).resource_totals));
+  const failed = studies.reduce((n, s) => n + ((s.data.organization_summary || {}).failed_analyses || 0), 0);
   const totalsLine = el("div", "facts");
   totalsLine.append(
     fact("game", totals.game_compositions || 0),
@@ -2135,20 +2377,17 @@ function renderStudyOverview() {
     fact("MRAST", totals.other_compositions || 0),
     fact("total resources", totals.total_resources || 0),
   );
-  if (sum.failed_analyses > 0) {
-    const bad = el("span", "warnfact", `failed analyses: ${sum.failed_analyses}`);
-    totalsLine.append(bad);
-  }
+  if (failed > 0) totalsLine.append(el("span", "warnfact", `failed analyses: ${failed}`));
   const gps = new Set(), genders = {}, langs = {};
-  for (const p of s.patients) {
-    gps.add(p.raw.patient_basic_info.general_practitioner);
-    genders[p.gender] = (genders[p.gender] || 0) + 1;
-    langs[p.lang] = (langs[p.lang] || 0) + 1;
+  for (const m of scope.participants) {
+    for (const p of m.members) if (p.basic.general_practitioner) gps.add(p.basic.general_practitioner);
+    genders[m.gender] = (genders[m.gender] || 0) + 1;
+    langs[m.lang] = (langs[m.lang] || 0) + 1;
   }
   const gpLine = el("div", "facts");
   gpLine.append(fact("investigator" + (gps.size > 1 ? "s" : ""), [...gps].join(", ")));
   const demo = el("div", "demo");
-  const totalPts = s.patients.length || 1;
+  const totalPts = scope.participants.length || 1;
   const barBlock = (title, rows) => {
     const wrap = el("div", "demo-block");
     wrap.append(el("div", "demo-title", title));
@@ -2165,8 +2404,14 @@ function renderStudyOverview() {
     return wrap;
   };
   const sorted = counts => Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v }));
-  const bins = studyHistogram(s);
-  const players = s.patients.length - bins.none;
+  demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)));
+  h.append(who, facts, totalsLine, gpLine, companionSummary(scope.participants, fact));
+  if (!scope.loaded) {
+    h.append(demo, adherenceBlock(scope.participants, false), loadBlock(scope));
+    return;
+  }
+  const bins = scopeHistogram();
+  const players = scope.participants.length - bins.none;
   const progressRows = [
     { k: "no game", v: bins.none, cls: "zero" },
     { k: "in M1", v: bins[1], of: players }, { k: "in M2", v: bins[2], of: players }, { k: "in M3", v: bins[3], of: players },
@@ -2174,11 +2419,25 @@ function renderStudyOverview() {
     { k: "completed", v: bins.done, cls: "done", of: players },
   ];
   const progressBlock = barBlock("game progress", progressRows);
-  progressBlock.title = "Participants by furthest game progress, lower bound from measurements. "
+  progressBlock.title = "Participants by furthest game progress across the files in view, lower bound from measurements. "
     + "'completed' = reached the final instrumented checkpoints of Module 5 (54105/54106). "
     + `'of players' = share of the ${players} participants with at least one game measurement.`;
-  demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)), progressBlock);
-  h.append(who, facts, totalsLine, gpLine, companionSummary(s, fact), demo, coverageBlock(studyCoverage(s)));
+  demo.append(progressBlock);
+  h.append(demo, adherenceBlock(scope.participants, true), coverageBlock(scopeCoverage()));
+}
+
+/* Large scopes are not read automatically. */
+function loadBlock(scope) {
+  const pending = scope.studies.filter(s => !s.loaded);
+  const wrap = el("div", "loadblock");
+  const n = pending.reduce((x, s) => x + s.patients.length, 0);
+  const mib = (scopeBytes(pending) / 1048576).toFixed(0);
+  const button = el("button", null, `Read ${n} participants from ${pending.length} files (${mib} MiB)`);
+  button.onclick = () => loadScope();
+  wrap.append(button, el("div", "note",
+    "Reading derives the events of every participant in view. Game progress, coverage and the timeline appear afterwards. "
+    + "Selecting fewer files reads them at once."));
+  return wrap;
 }
 
 const ADHERENCE_LABELS = { Esm: "ESM adherence", Diary: "diary adherence", Questionnaire: "questionnaire adherence" };
@@ -2204,9 +2463,13 @@ function companionFacts(p, fact) {
   if (!a.task) line.append(fact("app tasks", "no task record"));
   else if (!Object.keys(a.adherence).length) line.append(fact("app tasks", "none scheduled in this sequence"));
   if (a.esmBeyondExport > 0) {
-    const w = el("span", "warnfact", `${a.esmBeyondExport} completed ESM prompts outside the export window`);
-    w.title = "The Companion App counts more completed ESM prompts in this sequence than the export holds. "
-      + "The export covers its date range only, while the sequence in the app runs longer.";
+    const files = state.scope.studies.length > 1 ? "these files" : "this file";
+    const seqs = [...new Set(p.members.map(m => m.study.sequence).filter(x => x != null))].sort();
+    const w = el("span", "notefact", `${a.esmBeyondExport} ESM answers not in ${files}`);
+    w.title = `The Companion App recorded ${a.adherence.Esm.completed} completed ESM prompts for this participant in sequence ${seqs.join(", ") || "?"}. `
+      + `${files[0].toUpperCase() + files.slice(1)} hold${files === "this file" ? "s" : ""} ${(p.kindCounts || {}).esm || 0} ESM responses. `
+      + `${files[0].toUpperCase() + files.slice(1)} cover${files === "this file" ? "s" : ""} ${scopeWindowText()}, while the sequence continued in the app until the engagement export was generated. `
+      + `The other ${a.esmBeyondExport} were most likely answered after the end date. They exist on the platform but are in no export of this dataset.`;
     line.append(w);
   }
   if (a.gameWindows.length && !a.gameWindows.some(w => w.started)) {
@@ -2218,42 +2481,99 @@ function companionFacts(p, fact) {
 /* Companion App facts for the study: registration share, age groups, median
    adherence, and how many participants completed ESM prompts the export window
    does not cover. */
-function companionSummary(study, fact) {
+function companionSummary(participants, fact) {
   const line = el("div", "facts");
   if (!state.engagement.tasks.size) return line;
-  let registered = 0, adult = 0, adolescent = 0, missing = 0;
-  const esmRates = [], diaryRates = [];
-  for (const p of study.patients) {
-    ensureEvents(p);
+  let registered = 0, adult = 0, adolescent = 0, missing = 0, appEsm = 0, fileEsm = 0;
+  for (const p of participants) {
     const a = p.app;
     if (!a || !a.task) continue;
     registered++;
     if (a.battery === "adult") adult++;
     if (a.battery === "adolescent") adolescent++;
     if (a.esmBeyondExport > 0) missing++;
-    const e = a.adherence.Esm, d = a.adherence.Diary;
-    if (e && e.total) esmRates.push(e.completed / e.total);
-    if (d && d.total) diaryRates.push(d.completed / d.total);
+    if (a.adherence.Esm) { appEsm += a.adherence.Esm.completed; fileEsm += (p.kindCounts || {}).esm || 0; }
   }
-  const median = xs => xs.length ? (xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)] * 100).toFixed(1) + "%" : "n/a";
-  const total = study.patients.length || 1;
+  const total = participants.length || 1;
   line.append(
     fact("registered in the app", `${registered} (${(100 * registered / total).toFixed(1)}%)`),
     fact("adult / adolescent", `${adult} / ${adolescent}`),
-    fact("median ESM adherence", median(esmRates)),
-    fact("median diary adherence", median(diaryRates)),
   );
-  if (missing) line.append(el("span", "warnfact", `${missing} participants completed ESM prompts outside the export window`));
+  if (missing) {
+    const files = state.scope.studies.length > 1 ? "these files" : "this file";
+    const w = el("span", "notefact", `${missing} participants answered ESM prompts ${files} do${files === "this file" ? "es" : ""} not contain`);
+    w.title = `For the ${registered} participants registered in the Companion App, the app recorded ${appEsm} completed ESM prompts in the sequence${state.scope.studies.length > 1 ? "s" : ""} in view, `
+      + `while ${files} hold${files === "this file" ? "s" : ""} ${fileEsm} ESM responses. `
+      + `${files[0].toUpperCase() + files.slice(1)} cover${files === "this file" ? "s" : ""} ${scopeWindowText()}, while the sequences continued in the app until the engagement export was generated. `
+      + `The difference was most likely answered after the end date. Those answers exist on the platform but are in no export of this dataset.`;
+    line.append(w);
+  }
   return line;
+}
+
+/* Adherence distribution per task category, over all registered participants
+   and over those who played the game. The zero-heavy distributions need more
+   than an average: the share who did nothing and the share who did at least
+   half tell the story. */
+function adherenceBlock(participants, loaded) {
+  const wrap = el("div", "adh");
+  if (!state.engagement.tasks.size) return wrap;
+  wrap.append(el("div", "demo-title", "companion app adherence"));
+  const table = el("table");
+  const head = el("tr");
+  for (const h of ["", "participants with tasks", "completed none", "half or more", "median", "mean"]) head.append(el("th", null, h));
+  table.append(head);
+  const played = m => !!(m.kindCounts && m.kindCounts.game);
+  const groups = [["all registered", () => true], ["players only", played]];
+  for (const [cat, label] of [["Esm", "ESM"], ["Diary", "diary"]]) {
+    for (const [groupLabel, include] of groups) {
+      const tr = el("tr");
+      tr.append(el("td", "k", `${label}, ${groupLabel}`));
+      if (groupLabel === "players only" && !loaded) {
+        const td = el("td", "note", "read the files to see who played");
+        td.colSpan = 5;
+        tr.append(td);
+        table.append(tr);
+        continue;
+      }
+      const rates = [];
+      for (const m of participants) {
+        const a = m.app;
+        const x = a && a.task && a.adherence[cat];
+        if (x && x.total && include(m)) rates.push(x.completed / x.total);
+      }
+      rates.sort((a, b) => a - b);
+      const n = rates.length;
+      const pct = k => n ? `${(100 * k / n).toFixed(0)}%` : "";
+      const zero = rates.filter(r => r === 0).length, half = rates.filter(r => r >= 0.5).length;
+      const median = n ? (rates[Math.floor(n / 2)] * 100).toFixed(1) + "%" : "n/a";
+      const mean = n ? (rates.reduce((a, b) => a + b, 0) / n * 100).toFixed(1) + "%" : "n/a";
+      for (const v of [String(n), n ? `${zero} (${pct(zero)})` : "", n ? `${half} (${pct(half)})` : "", median, mean]) tr.append(el("td", "num", v));
+      table.append(tr);
+    }
+  }
+  table.title = "Adherence = completed of scheduled tasks per participant, over the sequences in view. "
+    + "'players only' counts participants with at least one game measurement in the files in view.";
+  wrap.append(table);
+  return wrap;
+}
+
+/* "2026-03-23 to 2026-05-21", or the overall span when several files are in view. */
+function scopeWindowText() {
+  const studies = state.scope.studies;
+  const froms = studies.map(s => s.data.date_range && s.data.date_range.from).filter(Boolean).sort();
+  const tos = studies.map(s => s.data.date_range && s.data.date_range.to).filter(Boolean).sort();
+  const span = `${froms[0] || "?"} to ${tos[tos.length - 1] || "?"}`;
+  return studies.length > 1 ? `${span} across ${studies.length} files` : span;
 }
 
 /* What in this file the explorer shows without understanding, if anything. */
 function coverageBlock(coverage) {
   const wrap = el("div", "coverage");
   wrap.append(el("div", "demo-title", "explorer coverage"));
-  const cats = Object.entries(coverage).sort((a, b) => b[1].total - a[1].total);
+  const cats = tallyEntries(coverage).sort((a, b) => b[1].total - a[1].total);
   if (!cats.length) {
-    wrap.append(el("div", "cov-ok", "Every field, record group, questionnaire, item, measurement and unit in this file is known to the explorer."));
+    wrap.append(el("div", "cov-ok", "Every field, record group, questionnaire, item, measurement and unit in the files in view is known to the explorer."));
     return wrap;
   }
   for (const [name, { total, keys }] of cats) {
@@ -2272,14 +2592,15 @@ function renderPtHeader() {
   h.replaceChildren();
   const p = state.activePatient;
   if (!p) {
-    if (state.activeStudy && !state.activeStudy.loaded) {
-      h.append(el("div", "placeholder", "Reading participants"));
+    const scope = state.scope;
+    if (scope && scope.studies.length && !scope.loaded) {
+      renderScopeOverview();
       $("#filters").hidden = true;
       $("#strip-wrap").hidden = true;
       $("#timeline").replaceChildren();
-    } else if (state.activeStudy) {
-      renderStudyOverview();
-      const ev = mergedEvents(state.activeStudy);
+    } else if (scope && scope.studies.length) {
+      renderScopeOverview();
+      const ev = scopeEvents();
       renderFilters(ev);
       $("#strip-wrap").hidden = false;
       strip.setEvents(ev, []);
@@ -2294,7 +2615,7 @@ function renderPtHeader() {
   const who = el("div", "who", p.name);
   who.append(el("span", "id", p.id));
   const facts = el("div", "facts");
-  const ev = ensureEvents(p);
+  const ev = p.events || [];
   const dates = ev.filter(e => e.when).map(e => e.when);
   const span = dates.length
     ? `${dates[0].toLocaleDateString("en-GB")} → ${dates[dates.length - 1].toLocaleDateString("en-GB")}` : "n/a";
@@ -2321,24 +2642,31 @@ function renderPtHeader() {
       facts.append(done);
     }
   }
-  const bio = p.raw.patient_basic_info;
+  const bio = p.basic;
   const facts2 = el("div", "facts");
   facts2.append(
     fact("investigator", bio.general_practitioner || "?"),
     fact("birth date", `${bio.birth_date} (placeholder)`),
     fact("record updated", (bio.last_updated || "?").slice(0, 10)),
   );
+  if (p.members.length > 1 || state.scope.studies.length > 1) facts2.append(fact("files", memberLabel(p)));
   const appLine = companionFacts(p, fact);
-  const rawPt = el("details", "raw");
-  rawPt.append(el("summary", null, "raw patient JSON"));
-  rawPt.addEventListener("toggle", () => {
-    if (rawPt.open && !rawPt.dataset.done) {
-      rawPt.dataset.done = "1";
-      const { detailed_resources, ...rest } = p.raw;
-      rawPt.append(el("pre", null, JSON.stringify(rest, null, 2)));
-    }
-  });
-  h.append(who, facts, facts2, appLine, rawPt);
+  h.append(who, facts, facts2, appLine);
+  for (const member of p.members) {
+    const rawPt = el("details", "raw");
+    rawPt.append(el("summary", null, p.members.length > 1 ? `raw patient JSON (${fileLabel(member)})` : "raw patient JSON"));
+    rawPt.addEventListener("toggle", () => {
+      if (rawPt.open && !rawPt.dataset.done) {
+        rawPt.dataset.done = "1";
+        const pre = el("pre", null, "reading the file");
+        rawPt.append(pre);
+        readParticipantRaw(member)
+          .then(raw => { const { detailed_resources, ...rest } = raw; pre.textContent = JSON.stringify(rest, null, 2); })
+          .catch(e => { pre.textContent = `Could not read the record (${describeError(e)})`; });
+      }
+    });
+    h.append(rawPt);
+  }
   renderFilters(ev);
   $("#strip-wrap").hidden = false;
   strip.setEvents(ev, p.phases);
@@ -2671,7 +2999,7 @@ async function loadFiles(collect) {
     report.push({ bad: true, msg: `Loading aborted (${describeError(e)})` });
   }
   showReport(report);
-  await renderBusy("Preparing the study list");
+  await applyScope();
 }
 input.onchange = () => loadFiles(async () => [...input.files]);
 document.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
@@ -2690,6 +3018,7 @@ document.addEventListener("drop", e => {
   });
 });
 $("#report-toggle").onclick = () => { reportPinned = $("#load-report").hidden; refreshReportSummary(); };
+$("#studies-clear").onclick = () => { state.selected.clear(); applyScope(); };
 window.addEventListener("error", e => appendReport({ bad: true, msg: `Unexpected error (${e.message})` }));
 window.addEventListener("unhandledrejection", e => appendReport({ bad: true, msg: `Unexpected error (${describeError(e.reason)})` }));
 

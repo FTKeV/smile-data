@@ -157,6 +157,7 @@
   <a href="#overview">1. The dataset</a>
   <a href="#structure">2. Top-level structure</a>
   <a class="sub" href="#structure-wrapped">Array-wrapped exports</a>
+  <a class="sub" href="#structure-nested">Nested exports</a>
   <a href="#game">3. Game measurements</a>
   <a class="sub" href="#game-record">The record</a>
   <a class="sub" href="#game-clock">The play clock</a>
@@ -232,12 +233,21 @@ vectors are not unboxed. Nothing else in the structure changes, so an analysis h
 wrapping before reading any value. The explorer detects such files and normalises them on load. A
 one-element list of a genuine list-valued field, such as a single given name, cannot be told apart
 from a wrapped scalar and is collapsed too.</p>
-<p>Pipeline exports also carry three fields the platform export does not have:
-<code>date_range.sequence_number</code> and <code>date_range.sequence_description</code>, which
-identify the study sequence the file covers, and <code>resource_summary.resource_date_range</code>,
-which repeats the covered window per participant. Their record counts in <code>resource_summary</code>
-and <code>organization_summary</code> are computed before filtering and may promise more records
-than the file contains (section 9).</p>
+<p>The filtered and the unfiltered exports both carry three fields the original platform export
+does not have: <code>date_range.sequence_number</code> and
+<code>date_range.sequence_description</code>, which identify the study sequence the file covers,
+and <code>resource_summary.resource_date_range</code>, which repeats the covered window per
+participant. In the filtered exports the record counts in <code>resource_summary</code> and
+<code>organization_summary</code> are computed before filtering and may promise more records than
+the file contains (section 9).</p>
+<h3 id="structure-nested">Nested exports</h3>
+<p>The unfiltered exports wrap the documented export in an object with two keys.
+<code>export_metadata</code> holds the site id and name, the covered window as
+<code>date_from</code> and <code>date_to</code>, the sequence number and description, and the
+export time. <code>export_data</code> holds the complete export of section 2, unchanged: request
+timestamp, organisation info and summary, date range, and the participants. Values are plain,
+not array-wrapped, and the files are pretty-printed. The explorer recognises the wrapper and
+reads the export from inside it.</p>
 
 <h2 id="game">3. <span class="badge b-game">Game</span> Game measurements</h2>
 <p>The SMILE game observes the player during normal play and reports individual measurements to the
@@ -715,7 +725,8 @@ as their first completed task.</p>
   <li>Deployed game versions can be newer than the version this codebook covers. Live data can therefore contain measurement names beyond the documented list.</li>
   <li>The engagement exports call an elapsed module window "completed". Do not read completed_modules as modules the participant finished (section 8).</li>
   <li>The study exports are cut to fixed windows per sequence: 2025-09-29 to 2025-10-24 for sequence 1, 2025-11-17 to 2026-02-13 for sequence 2, and 2026-03-23 to 2026-05-21 for sequence 3 (to 2026-06-21 at SLO-ST). The sequences in the Companion App ran longer, up to the generation of the engagement exports on 2026-07-20. The sequence 1 exports therefore contain no ESM responses although the app counts about 2300 completed ESM prompts in that sequence, and the sequence 3 exports stop before the app's sequence 3 ends. App task counts and export record counts for the same sequence are not comparable without this offset in mind.</li>
-  <li>In the filtered dataset the questionnaire counts in <code>resource_summary</code> and <code>organization_summary</code> exceed the number of questionnaire responses present. The difference is the clinical and privacy instruments (PHQ-9, PHQ-9 adolescent, GAD-7, BRS, WEMWBS, PSWQ-C, CYRM-12, privacy), which were removed before release, while ESM prompts, diary prompts and acceptance instruments remain. Free text diary answers are replaced by the literal text "ok". Game, video and MRAST counts are unaffected.</li>
+  <li>In the filtered dataset the questionnaire counts in <code>resource_summary</code> and <code>organization_summary</code> exceed the number of questionnaire responses present. The difference is the clinical and privacy instruments (PHQ-9, PHQ-9 adolescent, GAD-7, BRS, WEMWBS, PSWQ-C, CYRM-12, privacy), which were removed before release, while ESM prompts, diary prompts and acceptance instruments remain. Game, video and MRAST counts are unaffected. The unfiltered dataset contains these instruments and its counts match its content.</li>
+  <li>Free text diary answers carry the literal text "ok" in the filtered and the unfiltered exports alike. The placeholder comes from the platform export, not from the filtering.</li>
   <li>MRAST payloads are stored as Python style text, not standard JSON, and failed analyses are the literal text "None".</li>
   <li>Questionnaire records sometimes carry the meaningless label "ok" in their subject display field.</li>
   <li>Instrument identifiers differ between the study documents and the platform. The schedule workbooks name the acceptance instruments utaut2-game and utaut2-app, while the exported data uses utaut2_game and utaut2_comp. The Companion App is called "app" in the documents and "comp" in the data.</li>
