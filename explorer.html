@@ -55,7 +55,7 @@
   ::selection { background: rgba(255,180,84,.25); }
 
   /* ---------- layout ---------- */
-  #app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+  #app { display: grid; grid-template-rows: auto auto 1fr; height: 100%; }
   header {
     display: flex; align-items: baseline; gap: 16px;
     padding: 10px 18px;
@@ -71,6 +71,12 @@
   header h1 .mark { color: var(--amber); }
   header .tagline { color: var(--dim); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
   header .spacer { flex: 1; }
+  header #report-toggle {
+    font: inherit; font-size: 11px; color: var(--dim); background: none; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px;
+  }
+  header #report-toggle:hover { color: var(--text); border-color: var(--amber); }
+  header #report-toggle.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
   header .stats { color: var(--dim); font-size: 11px; }
   header .stats b { color: var(--text); font-weight: 600; }
   header a, .doclink {
@@ -85,7 +91,7 @@
   }
   .doclink { font-size: 13px; padding: 8px 22px; }
 
-  #main { display: grid; grid-template-columns: 280px 320px 1fr; min-height: 0; }
+  #main { display: grid; grid-template-columns: 280px 320px 1fr; min-height: 0; grid-row: 3; }
   .rail {
     border-right: 1px solid var(--line);
     background: var(--bg-2);
@@ -131,6 +137,7 @@
   .pt:hover { background: var(--panel); }
   .pt.active { background: var(--panel-2); border-color: var(--line); }
   .pt .name { color: var(--bright); }
+  .pt .err { color: var(--danger); font-size: 11px; white-space: normal; }
   .pt .sub { color: var(--dim); font-size: 11px; display: flex; gap: 10px; flex-wrap: wrap; }
   .pt .sub .n { color: var(--faint); }
   .pt .mod {
@@ -174,6 +181,11 @@
     border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
     border-radius: 4px; padding: 0 6px;
   }
+  #pt-header .coverage { margin-top: 14px; font-size: 11px; }
+  #pt-header .cov-row { display: flex; gap: 10px; margin-top: 3px; }
+  #pt-header .cov-cat { color: var(--text); white-space: nowrap; }
+  #pt-header .cov-keys { color: var(--dim); }
+  #pt-header .cov-ok { color: var(--dim); margin-top: 3px; }
   #pt-header .raw { margin-top: 8px; }
   #pt-header .raw summary {
     display: inline-block; cursor: pointer;
@@ -386,12 +398,36 @@
   #drop b { color: var(--amber); }
   #landing .hint { font-size: 11px; color: var(--faint); }
   .placeholder { padding: 30px 20px; color: var(--faint); text-align: center; }
-  #load-report { font-size: 11px; color: var(--faint); max-width: 600px; }
+  #load-report {
+    font-size: 11px; color: var(--dim); padding: 6px 18px; max-height: 160px; overflow-y: auto;
+    border-bottom: 1px solid var(--line);
+  }
+  #load-report.has-bad { border-left: 3px solid var(--danger); }
   #load-report .bad { color: var(--danger); }
+  #load-report .summary { display: flex; align-items: center; gap: 12px; color: var(--text); margin-bottom: 3px; }
+  #load-report .summary button {
+    font: inherit; color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 4px;
+    padding: 1px 7px; cursor: pointer;
+  }
+  #load-report .summary button:hover { color: var(--text); border-color: var(--amber); }
 
   button:focus-visible, input:focus-visible, summary:focus-visible {
     outline: 1px solid var(--amber); outline-offset: 1px;
   }
+  #busy {
+    position: fixed; inset: 0; z-index: 50; background: rgba(4, 6, 10, .6);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #busy .box {
+    display: flex; align-items: center; gap: 14px; min-width: 340px; padding: 16px 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 13px;
+  }
+  #busy .spin {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid var(--line); border-top-color: var(--amber); animation: spin .8s linear infinite;
+  }
+  #busy .sub { color: var(--dim); font-size: 11px; margin-top: 3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: no-preference) {
     .ev { animation: rise .18s ease both; }
     @keyframes rise { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; } }
@@ -405,8 +441,10 @@
     <span class="tagline">study file &rarr; participant &rarr; event timeline</span>
     <span class="spacer"></span>
     <span class="stats" id="global-stats"></span>
+    <button id="report-toggle" hidden>load report</button>
     <a id="codebook-link" href="codebook.html">codebook</a>
   </header>
+  <div id="load-report" hidden></div>
   <div id="main">
     <div id="landing">
       <div class="glyph">&sect;</div>
@@ -421,7 +459,6 @@
       <div class="hint">Folder structure does not matter. Country and site are read
         from each file's organization info.</div>
       <a class="doclink" href="codebook.html">read the data codebook</a>
-      <div id="load-report"></div>
     </div>
 
     <div class="rail" id="studies-rail" hidden>
@@ -444,6 +481,12 @@
       </div>
       <div id="timeline"></div>
     </div>
+  </div>
+</div>
+<div id="busy" hidden>
+  <div class="box" role="status" aria-live="polite">
+    <div class="spin"></div>
+    <div><div class="main"></div><div class="sub"></div></div>
   </div>
 </div>
 
@@ -554,7 +597,7 @@ const MODULE_NAMES = {
 
 /* target (family|id) -> game activity ids + tracking windows,
    generated from the game's MetricsForBackend.asset configuration. */
-const ACTIVITIES = {"Npc|all":[{"a":"11100","w":"section=HomeCustomization"},{"a":"12200","w":"checkpoint=12200"}],"Location|HomeBase":[{"a":"11201","w":"level=Level1.1"}],"Minigame|UnbeatableTask":[{"a":"11301","w":"always"}],"Npc|CafeOwner":[{"a":"12102","w":"always"}],"Creature|CafeOwner":[{"a":"12103","w":"level=Level1.2"}],"Task|CatchTutorialSelectCorrectThought":[{"a":"12104","w":"always"}],"Task|LookAtCafeOwner":[{"a":"12105","w":"always"}],"Task|DataWeaverCreaturesKnowledgeTest":[{"a":"12201","w":"section=DataWeaver"}],"Minigame|MatchThoughtsFeelingsBehaviour":[{"a":"12202","w":"always"}],"Item|DataShard1":[{"a":"13000","w":"always"}],"Task|SolveDataShardTrial":[{"a":"13100->13109","w":"level=Level1.3"}],"Minigame|Trial1CatchAndSortThoughts":[{"a":"13101","w":"level=Level1.3"}],"Minigame|Trial2HelpMusician":[{"a":"13104","w":"level=Level1.3"}],"Minigame|Trial3WeighingThoughtsWithDataWeaver":[{"a":"13108","w":"level=Level1.3"}],"Minigame|RewireCircuitBoardActivity":[{"a":"14100","w":"level=Level1.4"}],"Minigame|RewireSecondCircuitBoardActivity":[{"a":"14101","w":"level=Level1.4"}],"Minigame|AssambleEmp":[{"a":"21000","w":"level=Level2.1"}],"Item|Emp":[{"a":"21100","w":"level=Level2.1"},{"a":"31000","w":"level=Level3.1"}],"Task|ReachStarfallDistrict":[{"a":"21201","w":"checkpoint=21201"}],"Task|ChoosePath2.1WrongPath1":[{"a":"21300","w":"level=Level2.1"}],"Task|ChoosePath2.1WrongPath2":[{"a":"21300","w":"level=Level2.1"}],"Task|ChoosePath2.1CorrectPath":[{"a":"21300","w":"level=Level2.1"}],"Creature|NatAriser0":[{"a":"21302","w":"level=Level2.1"}],"Creature|NatAriser1":[{"a":"21302","w":"level=Level2.1"}],"Creature|NatAriser2":[{"a":"21302","w":"level=Level2.1"}],"Minigame|DragonBotAttack":[{"a":"21400","w":"level=Level2.1"}],"Minigame|ReprogrammingCore":[{"a":"21501","w":"level=Level2.1"}],"Minigame|ObtainCryptex":[{"a":"22000","w":"level=Level2.2"}],"Minigame|BreathingExercise":[{"a":"22102","w":"level=Level2.2"}],"Minigame|DetegoCode":[{"a":"23101","w":"level=Level2.3"}],"Task|AvoidGuardsOutside":[{"a":"31100","w":"level=Level3.1"}],"Minigame|WaveHacking":[{"a":"31101","w":"level=Level3.1"}],"Task|AvoidGuardsInside":[{"a":"31102","w":"level=Level3.1"}],"Minigame|HackingOffice":[{"a":"31103","w":"level=Level3.1"}],"Minigame|MazeRunner":[{"a":"32101","w":"level=Level3.2"}],"Minigame|MissingCodeLine":[{"a":"32103","w":"level=Level3.2"}],"Minigame|OfficeFlightFightHide":[{"a":"33100","w":"level=Level3.3"}],"Minigame|OfficeCatchThoughts":[{"a":"33402","w":"level=Level3.3"}],"Task|ReadCryptex":[{"a":"33500","w":"level=Level4.1"}],"Minigame|LibraryHackingDoor":[{"a":"41000","w":"level=Level4.1"}],"Task|Level4.1ObserveGuards":[{"a":"41101","w":"level=Level4.1"}],"Task|LibraryPathDecisionWrongPath1":[{"a":"41102","w":"level=Level4.1"}],"Task|LibraryPathDecisionWrongPath2":[{"a":"41102","w":"level=Level4.1"}],"Task|LibraryPathDecisionCorrectPath":[{"a":"41102","w":"level=Level4.1"}],"Dialog|ReasonPathChoice":[{"a":"41103","w":"level=Level4.1"}],"Dialog|MeetingBookkeeper":[{"a":"41200","w":"level=Level4.1"}],"Dialog|MeetingBookkeeperSecond":[{"a":"41200","w":"level=Level4.1"}],"Dialog|MeetingBookkeeperThird":[{"a":"41200","w":"level=Level4.1"}],"Minigame|DeactivateFirewall":[{"a":"42102","w":"level=Level4.2"}],"Task|EscapeLibrary":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalOne":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalTwo":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalThree":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalFour":[{"a":"43100","w":"level=Level4.3"}],"Minigame|BreathingExerciseLibrary":[{"a":"43100","w":"level=Level4.3"}],"Dialog|WhereIsSeraphina":[{"a":"43102","w":"level=Level4.3"}],"Minigame|DataVaultOpenCode":[{"a":"51000","w":"always"}],"Dialog|PlayerChoice":[{"a":"51400","w":"always"}],"Dialog|ChoiceReason":[{"a":"51400","w":"always"}],"Minigame|DetegoCode51000":[{"a":"51400","w":"level=Level5.1"}],"Creature|Seraphina":[{"a":"51502","w":"level=Level5.1"}],"Task|DataWielderFightSnareCodeRound0":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderFightSnareCodeRound1":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderFightSnareCodeRound2":[{"a":"52100","w":"level=Level5.2"}],"Minigame|BreathingExerciseFinalBossFight1":[{"a":"52100","w":"level=Level5.2"}],"Minigame|BreathingExerciseFinalBossFight2":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderApproach":[{"a":"52300","w":"level=Level5.2"}],"Minigame|DetegoCode52000":[{"a":"52302","w":"level=Level5.2"}],"Dialog|FeelingParty":[{"a":"53100","w":"level=Level5.3"}],"Dialog|NPCLaughing":[{"a":"53101","w":"level=Level5.3"}],"Task|RouteToParty":[{"a":"53102","w":"level=Level5.3"}],"Minigame|DetegoCodeParty":[{"a":"53103","w":"level=Level5.3"}],"Task|ExploringParty":[{"a":"54100","w":"level=Level5.4"}],"Dialog|PlayerUncomfortable":[{"a":"54101","w":"level=Level5.4"}],"Dialog|UncomfortableConversation":[{"a":"54102","w":"level=Level5.4"}],"Dialog|UncomfortableConversationSecond":[{"a":"54102","w":"level=Level5.4"}],"Dialog|UncomfortableConversationThird":[{"a":"54102","w":"level=Level5.4"}],"Minigame|DetegoCodeUncomfortableElara":[{"a":"54103","w":"level=Level5.4"}],"Minigame|DetegoCodeUncomfortablePlayer":[{"a":"54103","w":"level=Level5.4"}],"Dialog|MakeASpeechRound0":[{"a":"54105","w":"level=Level5.4"}],"Dialog|MakeASpeechRound1":[{"a":"54105","w":"level=Level5.4"}],"Dialog|MakeASpeechRound2":[{"a":"54105","w":"level=Level5.4"}],"Minigame|DetegoCodeAfterSpeechConfident":[{"a":"54106","w":"level=Level5.4"}],"Minigame|DetegoCodeAfterSpeechAvoidant":[{"a":"54106","w":"level=Level5.4"}]};
+const ACTIVITIES = {"Item|Bought-HomeKey":[{"a":"11200","w":"always"}],"Item|Bought-SnareCode":[{"a":"12100","w":"always"}],"Item|Bought-SprioCode":[{"a":"22101","w":"always"}],"Item|Bought-EMPPieces":[{"a":"14103","w":"always"}],"Item|Bought-DetegoProgram":[{"a":"23100","w":"always"}],"Npc|all":[{"a":"11100","w":"section=HomeCustomization"},{"a":"12200","w":"checkpoint=12200"}],"Location|HomeBase":[{"a":"11201","w":"level=Level1.1"}],"Minigame|UnbeatableTask":[{"a":"11301","w":"always"}],"Npc|CafeOwner":[{"a":"12102","w":"always"}],"Creature|CafeOwner":[{"a":"12103","w":"level=Level1.2"}],"Task|CatchTutorialSelectCorrectThought":[{"a":"12104","w":"always"}],"Task|LookAtCafeOwner":[{"a":"12105","w":"always"}],"Task|DataWeaverCreaturesKnowledgeTest":[{"a":"12201","w":"section=DataWeaver"}],"Minigame|MatchThoughtsFeelingsBehaviour":[{"a":"12202","w":"always"}],"Item|DataShard1":[{"a":"13000","w":"always"}],"Task|SolveDataShardTrial":[{"a":"13100->13109","w":"level=Level1.3"}],"Minigame|Trial1CatchAndSortThoughts":[{"a":"13101","w":"level=Level1.3"}],"Minigame|Trial2HelpMusician":[{"a":"13104","w":"level=Level1.3"}],"Minigame|Trial3WeighingThoughtsWithDataWeaver":[{"a":"13108","w":"level=Level1.3"}],"Minigame|RewireCircuitBoardActivity":[{"a":"14100","w":"level=Level1.4"}],"Minigame|RewireSecondCircuitBoardActivity":[{"a":"14101","w":"level=Level1.4"}],"Minigame|AssambleEmp":[{"a":"21000","w":"level=Level2.1"}],"Item|Emp":[{"a":"21100","w":"level=Level2.1"},{"a":"31000","w":"level=Level3.1"}],"Task|ReachStarfallDistrict":[{"a":"21201","w":"checkpoint=21201"}],"Task|ChoosePath2.1WrongPath1":[{"a":"21300","w":"level=Level2.1"}],"Task|ChoosePath2.1WrongPath2":[{"a":"21300","w":"level=Level2.1"}],"Task|ChoosePath2.1CorrectPath":[{"a":"21300","w":"level=Level2.1"}],"Creature|NatAriser0":[{"a":"21302","w":"level=Level2.1"}],"Creature|NatAriser1":[{"a":"21302","w":"level=Level2.1"}],"Creature|NatAriser2":[{"a":"21302","w":"level=Level2.1"}],"Minigame|DragonBotAttack":[{"a":"21400","w":"level=Level2.1"}],"Minigame|ReprogrammingCore":[{"a":"21501","w":"level=Level2.1"}],"Minigame|ObtainCryptex":[{"a":"22000","w":"level=Level2.2"}],"Minigame|BreathingExercise":[{"a":"22102","w":"level=Level2.2"}],"Minigame|DetegoCode":[{"a":"23101","w":"level=Level2.3"}],"Task|AvoidGuardsOutside":[{"a":"31100","w":"level=Level3.1"}],"Minigame|WaveHacking":[{"a":"31101","w":"level=Level3.1"}],"Task|AvoidGuardsInside":[{"a":"31102","w":"level=Level3.1"}],"Minigame|HackingOffice":[{"a":"31103","w":"level=Level3.1"}],"Minigame|MazeRunner":[{"a":"32101","w":"level=Level3.2"}],"Minigame|MissingCodeLine":[{"a":"32103","w":"level=Level3.2"}],"Minigame|OfficeFlightFightHide":[{"a":"33100","w":"level=Level3.3"}],"Minigame|OfficeCatchThoughts":[{"a":"33402","w":"level=Level3.3"}],"Task|ReadCryptex":[{"a":"33500","w":"level=Level4.1"}],"Minigame|LibraryHackingDoor":[{"a":"41000","w":"level=Level4.1"}],"Task|Level4.1ObserveGuards":[{"a":"41101","w":"level=Level4.1"}],"Task|LibraryPathDecisionWrongPath1":[{"a":"41102","w":"level=Level4.1"}],"Task|LibraryPathDecisionWrongPath2":[{"a":"41102","w":"level=Level4.1"}],"Task|LibraryPathDecisionCorrectPath":[{"a":"41102","w":"level=Level4.1"}],"Dialog|ReasonPathChoice":[{"a":"41103","w":"level=Level4.1"}],"Dialog|MeetingBookkeeper":[{"a":"41200","w":"level=Level4.1"}],"Dialog|MeetingBookkeeperSecond":[{"a":"41200","w":"level=Level4.1"}],"Dialog|MeetingBookkeeperThird":[{"a":"41200","w":"level=Level4.1"}],"Minigame|DeactivateFirewall":[{"a":"42102","w":"level=Level4.2"}],"Task|EscapeLibrary":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalOne":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalTwo":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalThree":[{"a":"43100","w":"level=Level4.3"}],"Task|ClueTerminalFour":[{"a":"43100","w":"level=Level4.3"}],"Minigame|BreathingExerciseLibrary":[{"a":"43100","w":"level=Level4.3"}],"Dialog|WhereIsSeraphina":[{"a":"43102","w":"level=Level4.3"}],"Minigame|DataVaultOpenCode":[{"a":"51000","w":"always"}],"Dialog|PlayerChoice":[{"a":"51400","w":"always"}],"Dialog|ChoiceReason":[{"a":"51400","w":"always"}],"Minigame|DetegoCode51000":[{"a":"51400","w":"level=Level5.1"}],"Creature|Seraphina":[{"a":"51502","w":"level=Level5.1"}],"Task|DataWielderFightSnareCodeRound0":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderFightSnareCodeRound1":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderFightSnareCodeRound2":[{"a":"52100","w":"level=Level5.2"}],"Minigame|BreathingExerciseFinalBossFight1":[{"a":"52100","w":"level=Level5.2"}],"Minigame|BreathingExerciseFinalBossFight2":[{"a":"52100","w":"level=Level5.2"}],"Task|DataWielderApproach":[{"a":"52300","w":"level=Level5.2"}],"Minigame|DetegoCode52000":[{"a":"52302","w":"level=Level5.2"}],"Dialog|FeelingParty":[{"a":"53100","w":"level=Level5.3"}],"Dialog|NPCLaughing":[{"a":"53101","w":"level=Level5.3"}],"Task|RouteToParty":[{"a":"53102","w":"level=Level5.3"}],"Minigame|DetegoCodeParty":[{"a":"53103","w":"level=Level5.3"}],"Task|ExploringParty":[{"a":"54100","w":"level=Level5.4"}],"Dialog|PlayerUncomfortable":[{"a":"54101","w":"level=Level5.4"}],"Dialog|UncomfortableConversation":[{"a":"54102","w":"level=Level5.4"}],"Dialog|UncomfortableConversationSecond":[{"a":"54102","w":"level=Level5.4"}],"Dialog|UncomfortableConversationThird":[{"a":"54102","w":"level=Level5.4"}],"Minigame|DetegoCodeUncomfortableElara":[{"a":"54103","w":"level=Level5.4"}],"Minigame|DetegoCodeUncomfortablePlayer":[{"a":"54103","w":"level=Level5.4"}],"Dialog|MakeASpeechRound0":[{"a":"54105","w":"level=Level5.4"}],"Dialog|MakeASpeechRound1":[{"a":"54105","w":"level=Level5.4"}],"Dialog|MakeASpeechRound2":[{"a":"54105","w":"level=Level5.4"}],"Minigame|DetegoCodeAfterSpeechConfident":[{"a":"54106","w":"level=Level5.4"}],"Minigame|DetegoCodeAfterSpeechAvoidant":[{"a":"54106","w":"level=Level5.4"}]};
 
 /* Checkpoint/activity id -> design name, extracted from MetricCollecting.xlsx
    (WP4 Task 4.1). Id format 12345 = Sublevel 1.2.3.45. */
@@ -870,6 +913,30 @@ function fmtValue(v, unit) {
    cross-links stay unambiguous in the merged study timeline. */
 let nextEventId = 0;
 
+const MRAST_PIPELINE = {
+  "UM-VISUAL":   { label: "Visual features (facial expression, C1-C13)",
+    desc: "The 38 visual-cue variables of the SMILE dataset: emotion frame percentages (C1) and intensities (C2, OpenFace 0-5 scale), neutral frames and emotion variability (C3), eyebrow movement (C4), looking down (C5), frowns (C6), head/face movement and orientation (C7), rotational energy (C8), mouth movement (C9), lip press (C10), down-angled mouth corners (C11), smiling (C12), anxiety frames (C13). Units: percentages of frames / intensity scores." },
+  "UM-SPEECH":   { label: "Speech features (acoustic/prosodic, B1-B6)",
+    desc: "The 26 speech-cue variables (per D6.1 Table 18): speech rate B1 (words/s), engagement B2 (formant means F1-F4 in Hz, pitch and F0 mean in Hz, intensity mean in dB, jitter), voiced syllables / pauses / speaking balance (B3), articulation rate B4 (syllables/s), voice quality B5 (jitter, shimmer, harmonics-to-noise ratio), monotonous-speech durations B6 (s)." },
+  "UM-FEATURES": { label: "Linguistic features (transcript, A1-A6)",
+    desc: "The 24 linguistic-cue variables from the diary transcript: first-person pronoun use (A1), negatively valenced words and per-sentence sentiment (A2), explicit depression mentions (A3), absolutist words (A4), past focus (A5), syntactic and lexical complexity (A61/A62), plus total_videos and a 'depressive' classification flag. Units: percentages / normalized word counts." },
+  "UM-AUS":      { label: "Facial action units (per frame)",
+    desc: "Per-frame facial action units extracted with OpenFace: AUxx_r = intensity (continuous 0-5), AUxx_c = binary presence (0/1), with frame number and timestamp (s). The AU numbers and names follow the Facial Action Coding System (Ekman and Friesen 1978, revised 2002). Encoding per the OpenFace Action Units documentation." },
+  "UM-SYMPTOMS": { label: "Symptom extraction",
+    desc: "Symptoms estimated from the extracted observable cues (SAMF pipeline). A payload of 'None' means the analysis produced no result." },
+  "UM-LLM":      { label: "LLM analysis",
+    desc: "LLM-based analysis of the diary. Not described in the SMILE deliverables (newer than the documentation). Payloads observed so far are 'None'." },
+};
+
+/* Story activities a game measurement target belongs to, by family and target. */
+function findActivities(nm) {
+  const tParts = nm.target.split("-");
+  return ACTIVITIES[`${nm.family}|${tParts[0]}`]
+      || ACTIVITIES[`${nm.family}|${nm.target}`]
+      || (tParts.length > 1 ? ACTIVITIES[`${nm.family}|${tParts[1]}`] : null)
+      || (nm.family === "Npc" ? ACTIVITIES["Npc|all"] : null);
+}
+
 function extractEvents(patient) {
   const ev = [];
   const res = patient.detailed_resources || {};
@@ -881,11 +948,7 @@ function extractEvents(patient) {
     const when = parseIso(r.date) || (env && parseGameTs(env.Timestamp));
     const nm = env ? parseMeasurementName(env.MeasurementName || "") : { type: r.title, family: "?", target: "" };
     const mt = MEASUREMENT_TYPES[nm.type];
-    const tParts = nm.target.split("-");
-    const acts = ACTIVITIES[`${nm.family}|${tParts[0]}`]
-              || ACTIVITIES[`${nm.family}|${nm.target}`]
-              || (tParts.length > 1 ? ACTIVITIES[`${nm.family}|${tParts[1]}`] : null)
-              || (nm.family === "Npc" ? ACTIVITIES["Npc|all"] : null);
+    const acts = findActivities(nm);
     ev.push({
       when, kind: "game",
       title: nm.type.replace(/([a-z])([A-Z])/g, "$1 $2"),
@@ -911,6 +974,8 @@ function extractEvents(patient) {
         "Measurement id": env.MeasurementID,
         "Checkpoint id": env.CheckpointID === 0 ? "0 (not set on measurement records in this export)" : env.CheckpointID,
         "SAMF status": env.SAMF_Status,
+        "User id": env.UserID,
+        "File path": env.FilePath,
         "FHIR id": r.id,
       } : { "FHIR id": r.id, "Raw": "unparseable envelope" },
     });
@@ -978,20 +1043,6 @@ function extractEvents(patient) {
     });
   }
 
-  const MRAST_PIPELINE = {
-    "UM-VISUAL":   { label: "Visual features (facial expression, C1-C13)",
-      desc: "The 38 visual-cue variables of the SMILE dataset: emotion frame percentages (C1) and intensities (C2, OpenFace 0-5 scale), neutral frames and emotion variability (C3), eyebrow movement (C4), looking down (C5), frowns (C6), head/face movement and orientation (C7), rotational energy (C8), mouth movement (C9), lip press (C10), down-angled mouth corners (C11), smiling (C12), anxiety frames (C13). Units: percentages of frames / intensity scores." },
-    "UM-SPEECH":   { label: "Speech features (acoustic/prosodic, B1-B6)",
-      desc: "The 26 speech-cue variables (per D6.1 Table 18): speech rate B1 (words/s), engagement B2 (formant means F1-F4 in Hz, pitch and F0 mean in Hz, intensity mean in dB, jitter), voiced syllables / pauses / speaking balance (B3), articulation rate B4 (syllables/s), voice quality B5 (jitter, shimmer, harmonics-to-noise ratio), monotonous-speech durations B6 (s)." },
-    "UM-FEATURES": { label: "Linguistic features (transcript, A1-A6)",
-      desc: "The 24 linguistic-cue variables from the diary transcript: first-person pronoun use (A1), negatively valenced words and per-sentence sentiment (A2), explicit depression mentions (A3), absolutist words (A4), past focus (A5), syntactic and lexical complexity (A61/A62), plus total_videos and a 'depressive' classification flag. Units: percentages / normalized word counts." },
-    "UM-AUS":      { label: "Facial action units (per frame)",
-      desc: "Per-frame facial action units extracted with OpenFace: AUxx_r = intensity (continuous 0-5), AUxx_c = binary presence (0/1), with frame number and timestamp (s). The AU numbers and names follow the Facial Action Coding System (Ekman and Friesen 1978, revised 2002). Encoding per the OpenFace Action Units documentation." },
-    "UM-SYMPTOMS": { label: "Symptom extraction",
-      desc: "Symptoms estimated from the extracted observable cues (SAMF pipeline). A payload of 'None' means the analysis produced no result." },
-    "UM-LLM":      { label: "LLM analysis",
-      desc: "LLM-based analysis of the diary. Not described in the SMILE deliverables (newer than the documentation). Payloads observed so far are 'None'." },
-  };
 
   for (const entry of res.other_compositions || []) {
     const r = entry.resource || {};
@@ -1042,6 +1093,69 @@ function extractEvents(patient) {
   return ev;
 }
 
+const DIARY_VIDEO_LOINC = "34108-1";
+const ENVELOPE_FIELDS = new Set(["MeasurementName", "MeasurementValue", "MeasurementUnit", "Attempt", "Timestamp",
+  "TimeTaken", "SessionID", "MeasurementID", "CheckpointID", "SAMF_Status", "UserID", "FilePath"]);
+const EXPORT_FIELDS = new Set(["request_timestamp", "organization_id", "date_range", "organization_info", "organization_summary", "patients"]);
+const PATIENT_FIELDS = new Set(["patient_basic_info", "organization_info", "resource_summary", "detailed_resources", "raw_fhir_resources"]);
+const RESOURCE_GROUPS = new Set(["document_references", "questionnaire_responses", "game_compositions", "other_compositions"]);
+
+/* Reports everything in one participant record that the explorer would pass
+   over without understanding it: identifiers missing from the codebook tables,
+   fields it never reads, record groups it never renders. Each gap is reported
+   as a category and the offending key through the add callback. */
+function auditParticipant(patient, add) {
+  for (const k of Object.keys(patient)) if (!PATIENT_FIELDS.has(k)) add("participant fields not read", k);
+  const res = patient.detailed_resources || {};
+  for (const k of Object.keys(res)) if (!RESOURCE_GROUPS.has(k)) add("record groups not shown", k);
+  for (const q of res.questionnaire_responses || []) {
+    const qid = q._questionnaire && q._questionnaire.extension
+      && q._questionnaire.extension[0] && q._questionnaire.extension[0].valueString;
+    if (!qid) { add("questionnaire responses without an id", q.id || "?"); continue; }
+    const info = questionnaireInfo(qid);
+    if (info.unknown) add("questionnaires not in the codebook", qid);
+    if (info.kind === "esm") {
+      for (const it of q.item || []) if (!esmItemInfo(it.linkId)) add("ESM items not in the codebook", `${qid}: ${it.linkId}`);
+    }
+  }
+  for (const entry of res.game_compositions || []) {
+    const r = entry.resource || {};
+    let env;
+    try { env = JSON.parse(r.section[0].code.coding[0].display); }
+    catch (_) { add("game envelopes that do not parse", r.id || r.title || "?"); continue; }
+    const nm = parseMeasurementName(env.MeasurementName || "");
+    if (!MEASUREMENT_TYPES[nm.type]) add("game measurement types not in the codebook", nm.type);
+    if (env.MeasurementUnit != null && !UNIT_INFO[env.MeasurementUnit]) add("game units not in the codebook", env.MeasurementUnit);
+    if (nm.family !== "Credits" && !findActivities(nm)) add("game targets without a story activity", `${nm.family}|${nm.target}`);
+    for (const k of Object.keys(env)) if (!ENVELOPE_FIELDS.has(k)) add("game envelope fields not read", k);
+  }
+  for (const entry of res.other_compositions || []) {
+    const r = entry.resource || {};
+    const coding = r.section && r.section[0] && r.section[0].code.coding[0] || {};
+    if (!MRAST_PIPELINE[coding.system]) add("MRAST pipelines not in the codebook", coding.system || "?");
+  }
+  for (const d of res.document_references || []) {
+    const code = d.type && d.type.coding && d.type.coding[0] && d.type.coding[0].code;
+    if (code !== DIARY_VIDEO_LOINC) add("document types other than diary video", code || "?");
+  }
+}
+
+/* Coverage gaps of a loaded study by category, with the distinct keys and how
+   often each occurred. Cached per study. */
+function studyCoverage(study) {
+  if (study.coverage) return study.coverage;
+  const byCategory = {};
+  const add = (category, key) => {
+    const cat = byCategory[category] = byCategory[category] || { total: 0, keys: {} };
+    cat.total++;
+    cat.keys[key] = (cat.keys[key] || 0) + 1;
+  };
+  for (const k of Object.keys(study.data)) if (!EXPORT_FIELDS.has(k)) add("export fields not read", k);
+  for (const p of study.patients) auditParticipant(p.raw, add);
+  study.coverage = byCategory;
+  return byCategory;
+}
+
 /* ============================== state & loading ============================== */
 
 const state = {
@@ -1058,36 +1172,234 @@ function looksLikeExport(json) {
   return json && typeof json === "object" && json.organization_info && Array.isArray(json.patients);
 }
 
-async function ingestFiles(files) {
-  const report = [];
-  const seen = new Set(state.studies.map(s => s.dedupeKey));
-  for (const f of files) {
-    if (!f.name.toLowerCase().endsWith(".json")) continue;
-    let json;
-    try { json = JSON.parse(await f.text()); }
-    catch (e) { report.push({ bad: true, msg: `${f.name}: not valid JSON` }); continue; }
-    if (!looksLikeExport(json)) { report.push({ bad: true, msg: `${f.name}: skipped (not a study export)` }); continue; }
-    const path = f.webkitRelativePath || f.name;
-    const country = json.organization_info.country || "unknown";
-    const dedupeKey = (json.organization_info.name || "?") + "|" + (json.request_timestamp || f.name);
-    if (seen.has(dedupeKey)) { report.push({ msg: `${f.name}: duplicate of an already loaded export, skipped` }); continue; }
-    seen.add(dedupeKey);
-    state.studies.push({
-      key: path, country, fileName: f.name, data: json, dedupeKey,
-      patients: json.patients.map(p => ({
-        raw: p,
-        id: p.patient_basic_info.patient_id,
-        name: p.patient_basic_info.patient_name,
-        gender: p.patient_basic_info.gender,
-        lang: p.patient_basic_info.communication_language,
-        counts: p.resource_summary,
-        events: null,
-      })),
-    });
-    report.push({ msg: `${f.name}: loaded (${json.patients.length} participants, ${json.organization_info.name})` });
+/* Some exports wrap every scalar in a one-element array, e.g. "country": ["Cyprus"].
+   Collapse those in place so the rest of the explorer sees plain values. Arrays
+   holding objects, several values, or nothing are left alone. */
+function isArrayWrapped(json) {
+  return Array.isArray(json.request_timestamp) || Array.isArray(json.organization_info.name);
+}
+
+function unwrapScalars(x) {
+  if (Array.isArray(x)) {
+    if (x.length === 1 && (x[0] === null || typeof x[0] !== "object")) return x[0];
+    for (let i = 0; i < x.length; i++) x[i] = unwrapScalars(x[i]);
+  } else if (x && typeof x === "object") {
+    for (const k of Object.keys(x)) x[k] = unwrapScalars(x[k]);
   }
-  state.studies.sort((a, b) => a.country.localeCompare(b.country) || a.fileName.localeCompare(b.fileName));
-  return report;
+  return x;
+}
+
+function describeError(e) {
+  if (e && e.message) return e.name ? `${e.name}: ${e.message}` : e.message;
+  return String(e);
+}
+
+const KEY_PATIENTS = new TextEncoder().encode("patients");
+const KEY_BASIC = new TextEncoder().encode("patient_basic_info");
+const KEY_SUMMARY = new TextEncoder().encode("resource_summary");
+
+function keyIs(buf, len, key) {
+  if (len !== key.length) return false;
+  for (let i = 0; i < len; i++) if (buf[i] !== key[i]) return false;
+  return true;
+}
+
+function parseCapture(parts) {
+  let n = 0;
+  for (const x of parts) n += x.length;
+  const all = new Uint8Array(n);
+  let at = 0;
+  for (const x of parts) { all.set(x, at); at += x.length; }
+  return JSON.parse(new TextDecoder().decode(all));
+}
+
+/* Streams an export once and records the byte span of every element of the top
+   level "patients" array, so each participant can later be parsed on its own from
+   a slice of the file. Only the small per-participant header objects are captured
+   during the scan. Files of any size work, since no string ever holds the whole
+   file. Nesting is tracked byte by byte; string contents are skipped, so braces in
+   text do not matter, and multi-byte UTF-8 never collides with the ASCII
+   structure bytes. Returns null when the file has no top level patients array. */
+async function indexExport(file) {
+  const QUOTE = 34, BACKSLASH = 92, COLON = 58, LBRACE = 123, RBRACE = 125, LBRACKET = 91, RBRACKET = 93;
+  const keyBuf = new Uint8Array(64);
+  let keyLen = 0, inStr = false, esc = false, depth = 0;
+  let want = null, inPatients = false, arrStart = -1, arrEnd = -1;
+  let patient = null, cap = null, capDepth = -1;
+  const patients = [];
+  const reader = file.stream().getReader();
+  let base = 0;
+  for (;;) {
+    const { done, value: chunk } = await reader.read();
+    if (done) break;
+    if (cap) cap.from = 0;
+    for (let i = 0; i < chunk.length; i++) {
+      const c = chunk[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === BACKSLASH) esc = true;
+        else if (c === QUOTE) inStr = false;
+        else if (keyLen < keyBuf.length) keyBuf[keyLen++] = c;
+        else keyLen = keyBuf.length + 1;
+        continue;
+      }
+      if (c === QUOTE) { inStr = true; esc = false; keyLen = 0; continue; }
+      if (c === COLON) {
+        if (depth === 1 && !inPatients && keyIs(keyBuf, keyLen, KEY_PATIENTS)) want = "patients";
+        else if (patient && depth === 3 && keyIs(keyBuf, keyLen, KEY_BASIC)) want = "basic";
+        else if (patient && depth === 3 && keyIs(keyBuf, keyLen, KEY_SUMMARY)) want = "summary";
+        else want = null;
+        continue;
+      }
+      if (c === LBRACE || c === LBRACKET) {
+        if (want === "patients" && c === LBRACKET) { inPatients = true; arrStart = base + i; }
+        else if (inPatients && depth === 2 && c === LBRACE) patient = { span: { start: base + i, end: -1 }, basic: null, summary: null };
+        else if (want && patient && depth === 3) { cap = { field: want, parts: [], from: i }; capDepth = depth; }
+        want = null;
+        depth++;
+        continue;
+      }
+      if (c === RBRACE || c === RBRACKET) {
+        depth--;
+        if (depth < 0) throw new Error("Unbalanced JSON structure.");
+        if (cap && depth === capDepth) {
+          cap.parts.push(chunk.subarray(cap.from, i + 1));
+          patient[cap.field] = parseCapture(cap.parts);
+          cap = null;
+        } else if (patient && depth === 2 && c === RBRACE) {
+          patient.span.end = base + i + 1;
+          patients.push(patient);
+          patient = null;
+        } else if (inPatients && depth === 1 && c === RBRACKET) {
+          arrEnd = base + i;
+          inPatients = false;
+        }
+        continue;
+      }
+      if (want && c > 32) want = null;
+    }
+    if (cap) cap.parts.push(chunk.subarray(cap.from));
+    base += chunk.length;
+  }
+  if (inStr || depth !== 0) throw new SyntaxError("Unbalanced JSON structure, the file is truncated or not JSON.");
+  if (arrStart < 0 || arrEnd < 0) return null;
+  const head = await file.slice(0, arrStart + 1).text();
+  const tail = await file.slice(arrEnd, file.size).text();
+  return { header: JSON.parse(head + tail), patients };
+}
+
+const MAX_WHOLE_FILE_BYTES = 64 * 1024 * 1024;
+
+/* Reads what the study list needs from one export: the header and each
+   participant's basic info and resource summary. The participants' full records
+   stay in the file until the study is selected. */
+async function readExport(file) {
+  const index = await indexExport(file);
+  if (!index) {
+    if (file.size > MAX_WHOLE_FILE_BYTES) return null;
+    JSON.parse(await file.text());
+    return null;
+  }
+  const { header, patients } = index;
+  if (!looksLikeExport(header)) return null;
+  const wrapped = isArrayWrapped(header);
+  if (wrapped) unwrapScalars(header);
+  return {
+    key: file.webkitRelativePath || file.name,
+    country: header.organization_info.country || "unknown",
+    fileName: file.name, file, data: header, wrapped, loaded: false, loading: null,
+    dedupeKey: (header.organization_info.name || "?") + "|" + (header.request_timestamp || file.name),
+    patients: patients.map((x, i) => {
+      if (!x.basic) throw new Error(`Participant ${i + 1} has no patient_basic_info.`);
+      const basic = wrapped ? unwrapScalars(x.basic) : x.basic;
+      const counts = x.summary ? (wrapped ? unwrapScalars(x.summary) : x.summary) : {};
+      return {
+        span: x.span, raw: null,
+        id: basic.patient_id, name: basic.patient_name, gender: basic.gender,
+        lang: basic.communication_language, counts, events: null,
+      };
+    }),
+  };
+}
+
+async function ingestFiles(files, report, onProgress) {
+  const seen = new Set(state.studies.map(s => s.dedupeKey));
+  const exports = files.filter(f => f.name.toLowerCase().endsWith(".json"));
+  let n = 0;
+  for (const f of exports) {
+    if (onProgress) { onProgress(f.name, ++n, exports.length); await nextPaint(); }
+    try {
+      const study = await readExport(f);
+      if (!study) { report.push({ bad: true, msg: `${f.name}: skipped (not a study export)` }); continue; }
+      if (seen.has(study.dedupeKey)) { report.push({ msg: `${f.name}: duplicate of an already loaded export, skipped` }); continue; }
+      state.studies.push(study);
+      seen.add(study.dedupeKey);
+      report.push({ msg: `${f.name}: loaded (${study.patients.length} participants, ${study.data.organization_info.name}`
+        + (study.wrapped ? ", array-wrapped values normalised)" : ")") });
+    } catch (e) {
+      const what = e instanceof SyntaxError ? "not valid JSON" : "failed to load";
+      report.push({ bad: true, msg: `${f.name}: ${what} (${describeError(e)})` });
+    }
+  }
+  try { state.studies.sort((a, b) => a.country.localeCompare(b.country) || a.fileName.localeCompare(b.fileName)); }
+  catch (e) { report.push({ bad: true, msg: `Sorting the study list failed (${describeError(e)})` }); }
+}
+
+/* Parses every participant of the study from its slice of the file. Stops early
+   and releases what it read when another study becomes active meanwhile. */
+async function ensureStudyLoaded(study, onProgress) {
+  if (study.loaded) return;
+  if (!study.loading) {
+    study.loading = (async () => {
+      let n = 0;
+      for (const p of study.patients) {
+        if (state.activeStudy !== study) { unloadStudy(study); return; }
+        const raw = JSON.parse(await study.file.slice(p.span.start, p.span.end).text());
+        p.raw = study.wrapped ? unwrapScalars(raw) : raw;
+        if (++n % 25 === 0) onProgress(n, study.patients.length);
+      }
+      study.loaded = state.activeStudy === study;
+      if (!study.loaded) unloadStudy(study);
+    })();
+  }
+  try { await study.loading; }
+  catch (e) { unloadStudy(study); throw e; }
+  finally { study.loading = null; }
+}
+
+function unloadStudy(study) {
+  for (const p of study.patients) {
+    p.raw = null; p.events = null; p.phases = null; p.progress = null;
+    p.kindCounts = null; p.countMismatch = null; p.loadError = null;
+  }
+  study.merged = null;
+  study.histogram = null;
+  study.coverage = null;
+  study.loaded = false;
+}
+
+async function selectStudy(study) {
+  const previous = state.activeStudy;
+  state.activeStudy = study;
+  state.activePatient = null;
+  state.selectedIdx = null;
+  if (previous && previous !== study) unloadStudy(previous);
+  if (!study.loaded) {
+    renderAll();
+    showBusy(`Reading ${study.fileName}`, `${study.patients.length} participants`);
+    const line = appendReport({ msg: `${study.fileName}: reading participants` });
+    try {
+      await ensureStudyLoaded(study, (n, total) => {
+        updateReport(line, { msg: `${study.fileName}: reading participants ${n}/${total}` });
+        showBusy(`Reading ${study.fileName}`, `participant ${n} of ${total}`);
+      });
+      updateReport(line, { msg: `${study.fileName}: ${study.patients.length} participants read` });
+    } catch (e) {
+      updateReport(line, { bad: true, msg: `${study.fileName}: could not read participants (${describeError(e)})` });
+    }
+    if (state.activeStudy !== study) return;
+  }
+  await renderBusy(`Preparing ${study.data.organization_info.name}`, "deriving events and the timeline");
 }
 
 function entryToFiles(entry) {
@@ -1125,27 +1437,37 @@ const el = (tag, cls, text) => {
 };
 
 function ensureEvents(p) {
+  if (!p.raw) return [];
   if (!p.events) {
-    p.events = extractEvents(p.raw);
-    for (const e of p.events) e.pt = p;
-    p.phases = computePhases(p.events);
-    p.progress = moduleProgress(p.events);
-    p.kindCounts = {};
-    for (const e of p.events) p.kindCounts[e.kind] = (p.kindCounts[e.kind] || 0) + 1;
-    const kc = p.kindCounts, rs = p.counts;
-    const mismatches = [];
-    const expect = [
-      ["game measurements", kc.game || 0, rs.game_compositions_count],
-      ["questionnaires", (kc.quest || 0) + (kc.esm || 0), rs.questionnaire_responses_count],
-      ["diary videos", kc.video || 0, rs.document_references_count],
-      ["MRAST analyses", kc.mrast || 0, rs.other_compositions_count],
-    ];
-    for (const [label, actual, summary] of expect) {
-      if (actual !== summary) mismatches.push(`${label}: summary says ${summary}, found ${actual}`);
+    try { deriveParticipant(p); }
+    catch (e) {
+      p.events = []; p.phases = computePhases([]); p.progress = null; p.kindCounts = {}; p.countMismatch = null;
+      p.loadError = describeError(e);
+      appendReport({ bad: true, msg: `${p.name}: participant data could not be interpreted (${p.loadError})` });
     }
-    p.countMismatch = mismatches.length ? mismatches : null;
   }
   return p.events;
+}
+
+function deriveParticipant(p) {
+  p.events = extractEvents(p.raw);
+  for (const e of p.events) e.pt = p;
+  p.phases = computePhases(p.events);
+  p.progress = moduleProgress(p.events);
+  p.kindCounts = {};
+  for (const e of p.events) p.kindCounts[e.kind] = (p.kindCounts[e.kind] || 0) + 1;
+  const kc = p.kindCounts, rs = p.counts;
+  const mismatches = [];
+  const expect = [
+    ["game measurements", kc.game || 0, rs.game_compositions_count],
+    ["questionnaires", (kc.quest || 0) + (kc.esm || 0), rs.questionnaire_responses_count],
+    ["diary videos", kc.video || 0, rs.document_references_count],
+    ["MRAST analyses", kc.mrast || 0, rs.other_compositions_count],
+  ];
+  for (const [label, actual, summary] of expect) {
+    if (actual !== summary) mismatches.push(`${label}: summary says ${summary}, found ${actual}`);
+  }
+  p.countMismatch = mismatches.length ? mismatches : null;
 }
 
 /* Participant names only match the search in the merged study view, where
@@ -1169,7 +1491,7 @@ function mergedEvents(study) {
 function computeShown() {
   let events;
   if (state.activePatient) events = ensureEvents(state.activePatient);
-  else if (state.activeStudy) events = mergedEvents(state.activeStudy);
+  else if (state.activeStudy && state.activeStudy.loaded) events = mergedEvents(state.activeStudy);
   else return [];
   const q = state.search.trim().toLowerCase();
   let shown = events.filter(e => state.filters.has(e.kind));
@@ -1187,10 +1509,11 @@ function renderStudies() {
     b.append(
       el("div", "country", s.country),
       el("div", "org", info.name || s.fileName),
-      el("div", "meta", `${s.patients.length} participants · ${range.from || "?"} → ${range.to || "?"}`),
+      el("div", "meta", `${s.patients.length} participants · ${range.from || "?"} → ${range.to || "?"}`
+        + (range.sequence_number != null ? ` · sequence ${range.sequence_number}` : "")),
       el("div", "meta", s.key),
     );
-    b.onclick = () => { state.activeStudy = s; state.activePatient = null; state.selectedIdx = null; renderAll(); };
+    b.onclick = () => selectStudy(s);
     list.append(b);
   }
   $("#studies-count").textContent = String(state.studies.length);
@@ -1222,6 +1545,10 @@ function renderPatients() {
   }
   const pts = state.activeStudy.patients;
   $("#pts-count").textContent = String(pts.length);
+  if (!state.activeStudy.loaded) {
+    list.append(el("div", "placeholder", "Reading participants"));
+    return;
+  }
   for (const p of pts) {
     ensureEvents(p);
     const b = el("button", "pt" + (p === state.activePatient ? " active" : ""));
@@ -1248,6 +1575,7 @@ function renderPatients() {
       sub.append(warn);
     }
     b.append(el("div", "name", p.name), sub, kindDots(p.kindCounts));
+    if (p.loadError) b.append(el("div", "err", p.loadError));
     b.onclick = () => { state.activePatient = p; state.selectedIdx = null; strip.resetZoom(); renderAll(); };
     list.append(b);
   }
@@ -1653,6 +1981,10 @@ function renderStudyOverview() {
     fact("date range", `${s.data.date_range.from} → ${s.data.date_range.to}`),
     fact("participants", sum.patient_count),
   );
+  if (s.data.date_range.sequence_number != null) {
+    const desc = s.data.date_range.sequence_description;
+    facts.append(fact("sequence", s.data.date_range.sequence_number + (desc ? ` (${desc})` : "")));
+  }
   const totalsLine = el("div", "facts");
   totalsLine.append(
     fact("game", totals.game_compositions || 0),
@@ -1701,7 +2033,27 @@ function renderStudyOverview() {
   progressBlock.title = "Participants by furthest game progress, lower bound from measurements. "
     + "'completed' = reached the final instrumented checkpoints of Module 5 (54105/54106).";
   demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)), progressBlock);
-  h.append(who, facts, totalsLine, gpLine, demo);
+  h.append(who, facts, totalsLine, gpLine, demo, coverageBlock(studyCoverage(s)));
+}
+
+/* What in this file the explorer shows without understanding, if anything. */
+function coverageBlock(coverage) {
+  const wrap = el("div", "coverage");
+  wrap.append(el("div", "demo-title", "explorer coverage"));
+  const cats = Object.entries(coverage).sort((a, b) => b[1].total - a[1].total);
+  if (!cats.length) {
+    wrap.append(el("div", "cov-ok", "Every field, record group, questionnaire, item, measurement and unit in this file is known to the explorer."));
+    return wrap;
+  }
+  for (const [name, { total, keys }] of cats) {
+    const ks = Object.entries(keys).sort((a, b) => b[1] - a[1]);
+    const shown = ks.slice(0, 6).map(([k, n]) => `${k} (${n})`).join(", ")
+      + (ks.length > 6 ? `, and ${ks.length - 6} more` : "");
+    const row = el("div", "cov-row");
+    row.append(el("span", "cov-cat", `${name}: ${total}`), el("span", "cov-keys", shown));
+    wrap.append(row);
+  }
+  return wrap;
 }
 
 function renderPtHeader() {
@@ -1709,7 +2061,12 @@ function renderPtHeader() {
   h.replaceChildren();
   const p = state.activePatient;
   if (!p) {
-    if (state.activeStudy) {
+    if (state.activeStudy && !state.activeStudy.loaded) {
+      h.append(el("div", "placeholder", "Reading participants"));
+      $("#filters").hidden = true;
+      $("#strip-wrap").hidden = true;
+      $("#timeline").replaceChildren();
+    } else if (state.activeStudy) {
       renderStudyOverview();
       const ev = mergedEvents(state.activeStudy);
       renderFilters(ev);
@@ -2062,31 +2419,110 @@ const drop = $("#drop");
 const input = $("#folder-input");
 drop.onclick = () => input.click();
 drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") input.click(); };
-input.onchange = async () => {
-  const report = await ingestFiles([...input.files]);
+/* Modal progress indicator for the phases that take seconds: indexing a folder,
+   reading a study's participants, deriving the view. */
+function showBusy(main, sub) {
+  $("#busy .main").textContent = main;
+  $("#busy .sub").textContent = sub || "";
+  $("#busy").hidden = false;
+}
+
+function hideBusy() {
+  $("#busy").hidden = true;
+}
+
+/* Resolves after the browser has painted, so a message set before a long
+   synchronous stretch of work is actually visible during it. */
+function nextPaint() {
+  return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+async function renderBusy(main, sub) {
+  showBusy(main, sub);
+  await nextPaint();
+  try { renderAll(); }
+  catch (e) { appendReport({ bad: true, msg: `Rendering failed (${describeError(e)})` }); }
+  finally { hideBusy(); }
+}
+
+async function loadFiles(collect) {
+  const report = [];
+  showBusy("Scanning the folder");
+  try {
+    const files = await collect();
+    await ingestFiles(files, report, (name, i, total) => showBusy(`Indexing ${name}`, `file ${i} of ${total}`));
+  } catch (e) {
+    report.push({ bad: true, msg: `Loading aborted (${describeError(e)})` });
+  }
   showReport(report);
-  renderAll();
-};
+  await renderBusy("Preparing the study list");
+}
+input.onchange = () => loadFiles(async () => [...input.files]);
 document.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
 document.addEventListener("dragleave", () => drop.classList.remove("over"));
-document.addEventListener("drop", async e => {
+document.addEventListener("drop", e => {
   e.preventDefault();
   drop.classList.remove("over");
-  const files = [];
-  for (const item of e.dataTransfer.items) {
-    const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
-    if (entry) files.push(...await entryToFiles(entry));
-    else if (item.getAsFile()) files.push(item.getAsFile());
-  }
-  const report = await ingestFiles(files);
-  showReport(report);
-  renderAll();
+  const dropped = [...e.dataTransfer.items].map(item => (item.webkitGetAsEntry && item.webkitGetAsEntry()) || item.getAsFile());
+  loadFiles(async () => {
+    const files = [];
+    for (const d of dropped) {
+      if (d instanceof File) files.push(d);
+      else if (d) files.push(...await entryToFiles(d));
+    }
+    return files;
+  });
 });
+$("#report-toggle").onclick = () => { reportPinned = $("#load-report").hidden; refreshReportSummary(); };
+window.addEventListener("error", e => appendReport({ bad: true, msg: `Unexpected error (${e.message})` }));
+window.addEventListener("unhandledrejection", e => appendReport({ bad: true, msg: `Unexpected error (${describeError(e.reason)})` }));
 
 function showReport(report) {
+  $("#load-report").replaceChildren();
+  for (const r of report) appendReport(r);
+}
+
+function appendReport(r) {
+  const line = el("div", r.bad ? "bad" : "", r.msg);
+  $("#load-report").append(line);
+  refreshReportSummary();
+  return line;
+}
+
+function updateReport(line, r) {
+  line.className = r.bad ? "bad" : "";
+  line.textContent = r.msg;
+  refreshReportSummary();
+}
+
+/* The report shows itself while it holds problems and stays out of the way
+   otherwise. The header button and the hide button let the user override that
+   until the next problem arrives. */
+let reportPinned = null;
+let reportProblems = 0;
+
+function refreshReportSummary() {
   const node = $("#load-report");
-  node.replaceChildren();
-  for (const r of report) node.append(el("div", r.bad ? "bad" : "", r.msg));
+  const lines = [...node.children].filter(c => !c.classList.contains("summary"));
+  const bad = lines.filter(c => c.classList.contains("bad")).length;
+  let summary = node.querySelector(".summary");
+  if (!summary) {
+    summary = el("div", "summary");
+    const hide = el("button", null, "hide");
+    hide.onclick = () => { reportPinned = false; refreshReportSummary(); };
+    summary.append(el("span"), hide);
+    node.prepend(summary);
+  }
+  summary.firstChild.textContent = `Load report: ${lines.length} messages, ${bad} problems`;
+  if (bad > reportProblems) reportPinned = null;
+  reportProblems = bad;
+  const visible = reportPinned == null ? bad > 0 : reportPinned;
+  node.hidden = !visible || !lines.length;
+  node.classList.toggle("has-bad", bad > 0);
+  const toggle = $("#report-toggle");
+  toggle.hidden = !lines.length;
+  toggle.textContent = bad ? `load report: ${bad} problems` : `load report (${lines.length})`;
+  toggle.classList.toggle("bad", bad > 0);
 }
 </script>
 </body>
