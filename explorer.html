@@ -1370,7 +1370,7 @@ async function ensureStudyLoaded(study, onProgress) {
 function unloadStudy(study) {
   for (const p of study.patients) {
     p.raw = null; p.events = null; p.phases = null; p.progress = null;
-    p.kindCounts = null; p.countMismatch = null; p.loadError = null;
+    p.kindCounts = null; p.countMismatch = null; p.outcomesStripped = false; p.loadError = null;
   }
   study.merged = null;
   study.histogram = null;
@@ -1468,6 +1468,7 @@ function deriveParticipant(p) {
     if (actual !== summary) mismatches.push(`${label}: summary says ${summary}, found ${actual}`);
   }
   p.countMismatch = mismatches.length ? mismatches : null;
+  p.outcomesStripped = expect.some(([label, actual, summary]) => label === "questionnaires" && summary > actual);
 }
 
 /* Participant names only match the search in the merged study view, where
@@ -1571,7 +1572,8 @@ function renderPatients() {
     }
     if (p.countMismatch) {
       const warn = el("span", "warn", "!");
-      warn.title = "Resource summary does not match the exported resources:\n" + p.countMismatch.join("\n");
+      warn.title = "Resource summary does not match the exported resources:\n" + p.countMismatch.join("\n")
+        + (p.outcomesStripped ? "\nThis indicates that the primary outcomes have been stripped from this dataset." : "");
       sub.append(warn);
     }
     b.append(el("div", "name", p.name), sub, kindDots(p.kindCounts));
@@ -2016,22 +2018,25 @@ function renderStudyOverview() {
       const bar = el("span", "demo-bar" + (r.cls ? " " + r.cls : ""));
       bar.style.width = Math.max(4, Math.round(r.v / max * 120)) + "px";
       const pct = (r.v / totalPts * 100).toFixed(2);
-      row.append(el("span", "demo-key", r.k), bar, el("span", "demo-n", `${r.v} (${pct}%)`));
+      const ofPlayers = r.of == null ? "" : ` [${(r.of ? r.v / r.of * 100 : 0).toFixed(2)}% of players]`;
+      row.append(el("span", "demo-key", r.k), bar, el("span", "demo-n", `${r.v} (${pct}%)${ofPlayers}`));
       wrap.append(row);
     }
     return wrap;
   };
   const sorted = counts => Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v }));
   const bins = studyHistogram(s);
+  const players = s.patients.length - bins.none;
   const progressRows = [
     { k: "no game", v: bins.none, cls: "zero" },
-    { k: "in M1", v: bins[1] }, { k: "in M2", v: bins[2] }, { k: "in M3", v: bins[3] },
-    { k: "in M4", v: bins[4] }, { k: "in M5", v: bins[5] },
-    { k: "completed", v: bins.done, cls: "done" },
+    { k: "in M1", v: bins[1], of: players }, { k: "in M2", v: bins[2], of: players }, { k: "in M3", v: bins[3], of: players },
+    { k: "in M4", v: bins[4], of: players }, { k: "in M5", v: bins[5], of: players },
+    { k: "completed", v: bins.done, cls: "done", of: players },
   ];
   const progressBlock = barBlock("game progress", progressRows);
   progressBlock.title = "Participants by furthest game progress, lower bound from measurements. "
-    + "'completed' = reached the final instrumented checkpoints of Module 5 (54105/54106).";
+    + "'completed' = reached the final instrumented checkpoints of Module 5 (54105/54106). "
+    + `'of players' = share of the ${players} participants with at least one game measurement.`;
   demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)), progressBlock);
   h.append(who, facts, totalsLine, gpLine, demo, coverageBlock(studyCoverage(s)));
 }
