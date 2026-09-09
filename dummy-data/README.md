@@ -23,6 +23,13 @@ eight weeks: 14 days of baseline, five intervention weeks with one game module
 unlocked per week, and a closing week with the acceptance instruments. All
 three validate against `utils/BEL_ST-Study-Data.schema.json`.
 
+Each synthetic cohort comes with its engagement exports, three files per site
+named as the platform names them: `<SITE>-companion-task-status-<time>.json`
+with the scheduled and completed Companion App tasks, and the module status as
+`<SITE>-completeness-status-<time>.json` and `<SITE>-engagement-period-<time>.json`.
+Their counts agree with the questionnaire responses in the study export. The
+game play includes the five shop purchases of the real game.
+
 ## What the synthetic cohorts contain
 
 The generator models a latent symptom level per participant that drives every

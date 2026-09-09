@@ -13,8 +13,18 @@ alternate fortnightly. ESM prompts follow the Updated ESM Items workbook (the
 IRB amendment that supersedes ESM Items FINAL), five per day, and their item
 composition mirrors what the platform actually stores.
 
-Cohorts are defined as site profiles, so a new study can be produced by adding
-a profile rather than by editing the generator.
+Game credits follow a running balance: rewards add to it, and the five shop
+purchases of the real game (home key, Snare code, EMP parts, Spiro program,
+Detego program) charge their fixed prices as CreditsAdjustment-ItemBought
+records, each paired with the balance record the game emits.
+
+Next to the study export the generator writes the three engagement exports of
+the platform for the same cohort: the Companion App task status with scheduled
+and completed tasks per sequence, module, category and kind, and the module
+status under both of its names. Their counts are derived from the same
+decisions that produced the questionnaire responses, so the two datasets agree
+with each other the way the real ones do. The Companion App form of UEQ-S is
+answered but never scheduled as a task, mirroring the real platform.
 
 Usage:
     generate_synthetic_study.py --profile miskatonic --out FILE.json
@@ -26,6 +36,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import os
 import random
 import uuid
 
@@ -457,13 +468,50 @@ GAME_PLAN = {
 }
 
 CREDIT_EVENTS = {
-    1: ["AvatarCustomized", "ItemBought-HomeKey", "ItemBought-SnareCode",
-        "MinigamePlayed-MatchThoughtsFeelingsBehaviour", "MinigamePlayed-Trial1CatchAndSortThoughts"],
-    2: ["ItemBought-SpiroProgram", "ItemBought-DetegoProgram", "MinigamePlayed-BreathingExercise"],
+    1: ["AvatarCustomized", "MinigamePlayed-MatchThoughtsFeelingsBehaviour",
+        "MinigamePlayed-Trial1CatchAndSortThoughts"],
+    2: ["MinigamePlayed-BreathingExercise"],
     3: ["MinigamePlayed-MazeRunner", "MinigamePlayed-MissingCodeLine"],
     4: ["MinigamePlayed-DeactivateFirewall", "HomeCustomized"],
     5: ["MinigamePlayed-DataVaultOpenCode", "MinigamePlayed-DetegoCodeParty"],
 }
+
+# Shop purchases per module with the prices the real game charges. The names
+# are the game's own, including its spelling of the Spiro program.
+PURCHASES = {
+    1: [("HomeKey", 100.0), ("SnareCode", 10.0), ("EMPPieces", 10.0)],
+    2: [("SprioCode", 30.0), ("DetegoProgram", 40.0)],
+}
+STARTING_CREDITS = 150.0
+
+# Story checkpoint that opens each module, recorded as the first completed
+# task of the module's game track in the module status export.
+MODULE_OPENING_CHECKPOINT = {1: "10000", 2: "21000", 3: "31000", 4: "41000", 5: "51000"}
+
+# Companion App task kind per clinical instrument, by age group.
+CLINICAL_TASK_KINDS = {
+    "anxiety": ("gad7", "pswq_c"),
+    "depression": ("phq9", "phq9_A"),
+    "wellbeing": ("wemwbs", "wemwbs"),
+    "resilience": ("brs", "cyrm12"),
+}
+ACCEPTANCE_TASK_KINDS = {"utaut2_game": "utaut2_game", "utaut2_comp": "utaut2_comp",
+                         "ueq_s_game": "ueqs_game"}
+
+
+def module_of_day(day):
+    """Companion App module of a study day: 0 baseline, 1 to 5 game weeks, 6 closing."""
+    if day < BASELINE_DAYS:
+        return 0
+    return min(INTERVENTION_WEEKS + CLOSING_WEEKS, (day - BASELINE_DAYS) // 7 + 1)
+
+
+def module_window_days(module):
+    """First day and the day after the last day of a Companion App module window."""
+    if module == 0:
+        return 0, BASELINE_DAYS
+    first = BASELINE_DAYS + 7 * (module - 1)
+    return first, first + 7
 
 # --------------------------------------------------------------------------
 # site profiles
@@ -1438,6 +1486,7 @@ def generate(profile_name, fps, out_path):
     org_ref = f"Organization/{profile['org_name']}"
 
     patients = []
+    engagement_inputs = []
     measurement_counter = 10000
 
     for entry in profile["roster"]:
@@ -1449,23 +1498,35 @@ def generate(profile_name, fps, out_path):
         questionnaires = []
         documents = []
         analyses = []
+        # Every task the Companion App scheduled for this participant, with the
+        # outcome. The engagement exports are built from this list.
+        tasks = []
+
+        def task(kind, category, day, moment=None):
+            tasks.append({"kind": kind, "category": category, "day": day,
+                          "module": module_of_day(day), "completed": moment is not None,
+                          "moment": moment})
 
         # ---- clinical instruments on their scheduled windows ----
         def schedule(windows, kind):
+            task_kind = CLINICAL_TASK_KINDS[kind][1 if p.adolescent else 0]
             for occasion, win in enumerate(windows):
                 day = win[rng.randint(0, len(win) - 1)]
                 if not p.app_active(day):
+                    task(task_kind, "Questionnaire", day)
                     continue
                 keep = clamp(p.engagement + 0.18, 0.2, 0.98)
                 if p.incident_day is not None:
                     keep = 0.97          # closely followed after the event
                 if rng.random() > keep:
+                    task(task_kind, "Questionnaire", day)
                     continue
                 moment = dt.datetime.combine(start + dt.timedelta(days=day),
                                              dt.time(rng.randint(9, 20), rng.randint(0, 59),
                                                      rng.randint(0, 59)))
                 qid, items = build_clinical(p, day, moment, kind, occasion, len(windows), rng)
                 questionnaires.append(make_qr(p, qid, moment, items, rng, occasion))
+                task(task_kind, "Questionnaire", day, moment)
 
         schedule(ANXIETY_WINDOWS, "anxiety")
         schedule(DEPRESSION_WINDOWS, "depression")
@@ -1478,41 +1539,49 @@ def generate(profile_name, fps, out_path):
                                      dt.time(rng.randint(9, 20), rng.randint(0, 59)))
         qid, items = build_privacy(p, rng)
         questionnaires.append(make_qr(p, qid, moment, items, rng, 0))
+        task("privacy", "Questionnaire", day, moment)
 
         # acceptance instruments, only for participants still present at the end
-        if p.app_active(ACCEPTANCE_WINDOWS[0][0]):
-            for variant in ("utaut2_game", "utaut2_comp", "ueq_s_game", "ueq_s_comp"):
-                day = ACCEPTANCE_WINDOWS[0][rng.randint(0, len(ACCEPTANCE_WINDOWS[0]) - 1)]
+        for variant in ("utaut2_game", "utaut2_comp", "ueq_s_game", "ueq_s_comp"):
+            day = ACCEPTANCE_WINDOWS[0][rng.randint(0, len(ACCEPTANCE_WINDOWS[0]) - 1)]
+            present = p.app_active(ACCEPTANCE_WINDOWS[0][0])
+            moment = None
+            if present:
                 moment = dt.datetime.combine(start + dt.timedelta(days=day),
                                              dt.time(rng.randint(9, 20), rng.randint(0, 59)))
                 qid, items = build_acceptance(p, variant, rng)
                 questionnaires.append(make_qr(p, qid, moment, items, rng, 0))
+            if variant in ACCEPTANCE_TASK_KINDS:
+                task(ACCEPTANCE_TASK_KINDS[variant], "Questionnaire", day, moment)
 
-        # ---- ESM ----
+        # ---- ESM, five prompts a day for the whole study ----
         for day in range(0, LAST_DAY + 1):
-            if not p.app_active(day):
-                break
             for slot, hour, minute in ESM_SLOTS:
-                if rng.random() > p.compliance(day):
+                if not p.app_active(day) or rng.random() > p.compliance(day):
+                    task(slot, "Esm", day)
                     continue
                 moment = dt.datetime.combine(
                     start + dt.timedelta(days=day),
                     dt.time(hour, minute)) + dt.timedelta(minutes=rng.randint(-25, 25))
                 items = build_esm(p, slot, day, rng, pheno)
                 questionnaires.append(make_qr(p, slot, moment, items, rng, day))
+                task(slot, "Esm", day, moment)
 
         # ---- diary videos, their questionnaires and the MRAST analyses ----
         for slot, win in DIARY_WINDOWS:
+            # The app schedules week 4 as two diary sets; this calendar has one,
+            # filed under the first of the app's two task kinds.
+            task_kind = "diary_week4_1" if slot == "week4" else f"diary_{slot}"
             day = win[rng.randint(0, len(win) - 1)]
-            if not p.app_active(day):
-                continue
-            if rng.random() > clamp(p.engagement, 0.2, 0.95):
+            if not p.app_active(day) or rng.random() > clamp(p.engagement, 0.2, 0.95):
+                task(task_kind, "Diary", day)
                 continue
             moment = dt.datetime.combine(start + dt.timedelta(days=day),
                                          dt.time(rng.randint(16, 21), rng.randint(0, 59),
                                                  rng.randint(0, 59)))
             qid, items = build_diary_questionnaire(p, slot, rng)
             questionnaires.append(make_qr(p, qid, moment, items, rng, 0))
+            task(task_kind, "Diary", day, moment)
 
             video_id = f"diary-video-{stamp_id(moment)}"
             documents.append({
@@ -1550,6 +1619,20 @@ def generate(profile_name, fps, out_path):
 
         # ---- game play, in bursts inside each module window ----
         seq = 0
+        balance = STARTING_CREDITS
+        first_play = {}
+
+        def credit_change(caller, delta, moment):
+            nonlocal seq, measurement_counter, balance
+            balance = max(0.0, balance + delta)
+            for name, value in ((f"CreditsAdjustment-{caller}", delta),
+                                ("CreditsAdjustment-RemainingValue", balance)):
+                seq += 1
+                measurement_counter += 1
+                game_records.append(game_composition(
+                    p, moment, name, float(value), "number", 1, seq, rng, measurement_counter))
+                moment += dt.timedelta(seconds=1)
+
         for module in range(1, 6):
             if p.dropout_module and module > p.dropout_module:
                 break
@@ -1573,6 +1656,7 @@ def generate(profile_name, fps, out_path):
                 clock_time = dt.datetime.combine(
                     start + dt.timedelta(days=day),
                     dt.time(rng.randint(14, 20), rng.randint(0, 59), rng.randint(0, 59)))
+                first_play.setdefault(module, clock_time)
                 for checkpoint, name, unit, kind in chunk:
                     seq += 1
                     measurement_counter += 1
@@ -1588,24 +1672,20 @@ def generate(profile_name, fps, out_path):
                         p, clock_time, name, value, unit, attempts[name], seq, rng,
                         measurement_counter))
 
-                # credit changes that accompany play
+                # the module's shop purchases, once, when its story is reached
+                if chunk_index == 0:
+                    for item, price in PURCHASES.get(module, []):
+                        clock_time += dt.timedelta(seconds=rng.randint(20, 200))
+                        credit_change(f"ItemBought-{item}", -price, clock_time)
+                        clock_time += dt.timedelta(seconds=2)
+
+                # rewards that accompany play
                 for caller in CREDIT_EVENTS.get(module, []):
                     if rng.random() > 0.55:
                         continue
-                    seq += 1
-                    measurement_counter += 1
-                    delta = rng.choice([10, 10, 15, 20, -5, -10, -20])
                     clock_time += dt.timedelta(seconds=rng.randint(20, 200))
-                    game_records.append(game_composition(
-                        p, clock_time, f"CreditsAdjustment-{caller}", float(delta),
-                        "number", 1, seq, rng, measurement_counter))
-                    seq += 1
-                    measurement_counter += 1
-                    balance = max(0, 60 + rng.randint(-40, 120))
-                    game_records.append(game_composition(
-                        p, clock_time + dt.timedelta(seconds=1),
-                        "CreditsAdjustment-RemainingValue", float(balance),
-                        "number", 1, seq, rng, measurement_counter))
+                    credit_change(caller, float(rng.choice([10, 10, 15, 20, 25, 30])), clock_time)
+                    clock_time += dt.timedelta(seconds=2)
 
         questionnaires.sort(key=lambda q: q["meta"]["lastUpdated"])
         game_records.sort(key=lambda g: g["resource"]["date"])
@@ -1639,6 +1719,7 @@ def generate(profile_name, fps, out_path):
                                + len(questionnaires),
         }
 
+        engagement_inputs.append((p, tasks, first_play))
         patients.append({
             "detailed_resources": {
                 "document_references": documents,
@@ -1692,7 +1773,119 @@ def generate(profile_name, fps, out_path):
 
     with open(out_path, "w", encoding="utf-8") as handle:
         json.dump(export, handle, ensure_ascii=False)
-    return export, patients
+    return export, patients, engagement_inputs
+
+
+def outcome_counts(tasks):
+    completed = sum(1 for t in tasks if t["completed"])
+    return {"completed": completed, "missed_or_initiated": len(tasks) - completed,
+            "pending_or_unfinished": 0, "canceled": 0, "total": len(tasks)}
+
+
+def outcome_breakdown(tasks):
+    by_category = {}
+    by_kind = {}
+    for t in tasks:
+        by_category.setdefault(t["category"], []).append(t)
+        by_kind.setdefault(t["kind"], []).append(t)
+    return {"engagement": outcome_counts(tasks),
+            "by_category": {k: outcome_counts(v) for k, v in by_category.items()},
+            "by_kind": {k: outcome_counts(v) for k, v in by_kind.items()}}
+
+
+def task_status_record(p, tasks, start, sequence):
+    """One participant of the Companion App task status export."""
+    by_module = {}
+    for t in tasks:
+        by_module.setdefault(str(t["module"]), []).append(t)
+    by_sequence = {}
+    for number in (1, 2, 3):
+        if number == sequence:
+            by_sequence[str(number)] = {
+                "engagement": outcome_counts(tasks),
+                "by_module": {m: outcome_breakdown(v) for m, v in sorted(by_module.items())}}
+        else:
+            by_sequence[str(number)] = {"engagement": outcome_counts([]), "by_module": {}}
+    registered = dt.datetime.combine(start, dt.time(8, 0), tzinfo=dt.timezone.utc)
+    record = {"user_id": p.uid,
+              "current_module": module_of_day(min(p.app_stop_day, LAST_DAY)),
+              "current_sequence": sequence,
+              "registered_at": int(registered.timestamp() * 1000)}
+    record.update(outcome_breakdown(tasks))
+    record["by_sequence"] = by_sequence
+    return record
+
+
+def module_status_record(p, tasks, first_play, start):
+    """One participant of the module status export. Windows are schedule states:
+    a window is completed once it has elapsed, whether or not anything was done
+    in it, and windows after the participant stopped are not started."""
+    careplan = str(uuid.UUID(hashlib.md5((p.uid + "careplan").encode()).hexdigest()))
+    completed, not_started = [], []
+    day_moment = lambda day, hour=0: dt.datetime.combine(start + dt.timedelta(days=day), dt.time(hour, 0))
+
+    for module in range(0, INTERVENTION_WEEKS + CLOSING_WEEKS + 1):
+        first, after = module_window_days(module)
+        entry = {"created_at": stamp_z(day_moment(first)), "first_completed_task": None,
+                 "module_id": f"module{module}", "updated_at": stamp_tz(day_moment(min(after, LAST_DAY + 1)))}
+        done = [t for t in tasks if t["module"] == module and t["completed"]]
+        if done:
+            earliest = min(done, key=lambda t: t["moment"])
+            entry["first_completed_task"] = {
+                "completed_at": stamp_tz(earliest["moment"]),
+                "task_id": f"{careplan}-{tasks.index(earliest) + 1}"}
+        if first > p.app_stop_day:
+            entry["updated_at"] = entry["created_at"]
+            not_started.append(entry)
+        else:
+            completed.append(entry)
+
+    for module in range(1, INTERVENTION_WEEKS + 1):
+        first, after = module_window_days(module)
+        entry = {"created_at": stamp_z(day_moment(first)), "first_completed_task": None,
+                 "module_id": f"module{module}-game", "updated_at": stamp_tz(day_moment(after))}
+        if module in first_play:
+            entry["first_completed_task"] = {
+                "completed_at": stamp_tz(first_play[module]),
+                "task_id": f"{careplan}-g-{MODULE_OPENING_CHECKPOINT[module]}"}
+        if p.dropout_module and module > p.dropout_module:
+            entry["updated_at"] = entry["created_at"]
+            not_started.append(entry)
+        else:
+            completed.append(entry)
+
+    return {"completed_modules": completed,
+            "not_started_modules": not_started,
+            "partially_completed_modules": [],
+            "patient_created_at": stamp_tz(day_moment(0, 8)),
+            "user_id": p.uid}
+
+
+def write_engagement(profile_name, export, engagement_inputs, out_path, sequence=1):
+    """Writes the three engagement exports next to the study export and returns their paths."""
+    profile = PROFILES[profile_name]
+    start = profile["start_date"]
+    requested = dt.datetime.fromisoformat(export["request_timestamp"])
+    stamp = requested.strftime("%Y-%m-%dT%H_%M_%S") + f".{requested.microsecond // 1000:03d}Z"
+    prefix = os.path.join(os.path.dirname(out_path) or ".", profile["org_name"].replace("-", "_"))
+
+    task_status = {"ok": True, "data": [task_status_record(p, tasks, start, sequence)
+                                         for p, tasks, _ in engagement_inputs]}
+    module_status = {
+        "data": [module_status_record(p, tasks, first_play, start)
+                 for p, tasks, first_play in engagement_inputs],
+        "date_range": {"from": start.isoformat(), "to": requested.date().isoformat()},
+        "organization_id": profile["org_numeric_id"],
+        "organization_name": profile["org_name"],
+        "total_patients": len(engagement_inputs),
+    }
+    outputs = [(f"{prefix}-companion-task-status-{stamp}.json", task_status),
+               (f"{prefix}-completeness-status-{stamp}.json", module_status),
+               (f"{prefix}-engagement-period-{stamp}.json", module_status)]
+    for path, payload in outputs:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+    return [path for path, _ in outputs]
 
 
 def main():
@@ -1703,6 +1896,8 @@ def main():
     parser.add_argument("--fps", type=float, default=30.0,
                         help="frame rate of the generated action unit series")
     parser.add_argument("--list-profiles", action="store_true")
+    parser.add_argument("--no-engagement", action="store_true",
+                        help="write only the study export, not the engagement exports")
     args = parser.parse_args()
 
     if args.list_profiles:
@@ -1712,7 +1907,7 @@ def main():
         return 0
 
     out = args.out or f"{PROFILES[args.profile]['org_name']}-Study-Data-synthetic.json"
-    export, patients = generate(args.profile, args.fps, out)
+    export, patients, engagement_inputs = generate(args.profile, args.fps, out)
 
     completed = sum(1 for p in patients
                     if p["resource_summary"]["game_compositions_count"] > 0)
@@ -1721,6 +1916,9 @@ def main():
     print(f"  with game data      {completed}")
     for key, value in export["organization_summary"]["resource_totals"].items():
         print(f"  {key:<22}{value}")
+    if not args.no_engagement:
+        for path in write_engagement(args.profile, export, engagement_inputs, out):
+            print(f"wrote {path}")
     return 0
 
 

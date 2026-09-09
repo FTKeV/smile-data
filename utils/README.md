@@ -4,7 +4,7 @@
 |---|---|
 | `BEL_ST-Study-Data.schema.json` | JSON Schema for the export format, with the semantics of each field in its descriptions |
 | `validate_study_data.py` | Validates an export against the schema |
-| `generate_synthetic_study.py` | Produces synthetic exports for development and demonstration |
+| `generate_synthetic_study.py` | Produces synthetic study exports with matching engagement exports for development and demonstration |
 
 Both scripts need Python 3 and no other dependency, except that the validator
 needs `jsonschema`:
@@ -45,7 +45,16 @@ python3 utils/generate_synthetic_study.py --profile miskatonic --out dummy-data/
 | `--out PATH` | Where to write the export. Defaults to `<SITE>-Study-Data-synthetic.json` in the current folder. |
 | `--fps N` | Frame rate of the per frame facial action unit series. Defaults to 30. |
 | `--list-profiles` | Print the available profiles with their site, country and investigator, then exit. |
+| `--no-engagement` | Write only the study export. By default the three engagement exports are written next to it. |
 | `--help` | Full description, including the study calendar the generator follows. |
+
+Next to the study export the generator writes the engagement exports of the
+same cohort, named the way the platform names them: a Companion App task
+status and the module status under both of its names. Their scheduled and
+completed counts come from the same decisions that produced the questionnaire
+responses, so the two agree exactly. Game play includes the five shop
+purchases of the real game at their real prices, with a running credit
+balance.
 
 `--fps` is the main size control, because the action unit series dominate the
 output. At 30 frames per second a cohort runs to roughly 60 MB, at 10 frames
