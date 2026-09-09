@@ -1094,6 +1094,14 @@ function extractEvents(patient) {
 }
 
 const DIARY_VIDEO_LOINC = "34108-1";
+const TASK_CATEGORIES = new Set(["Esm", "Diary", "Questionnaire"]);
+const TASK_KINDS = new Set(["esm_morning", "esm_core1", "esm_core2", "esm_core3", "esm_evening",
+  "diary_baseline", "diary_week1", "diary_week2", "diary_week3", "diary_week4_1", "diary_week4_2", "diary_week5",
+  "privacy", "wemwbs", "utaut2_game", "utaut2_comp", "ueqs_game", "phq9", "gad7", "brs", "phq9_A", "pswq_c", "cyrm12"]);
+const MODULE_IDS = new Set(["module0", "module1", "module2", "module3", "module4", "module5", "module6",
+  "module1-game", "module2-game", "module3-game", "module4-game", "module5-game"]);
+const TASK_STATES = new Set(["draft", "cancelled"]);
+const MODULE_GROUPS = ["completed_modules", "partially_completed_modules", "not_started_modules"];
 const ENVELOPE_FIELDS = new Set(["MeasurementName", "MeasurementValue", "MeasurementUnit", "Attempt", "Timestamp",
   "TimeTaken", "SessionID", "MeasurementID", "CheckpointID", "SAMF_Status", "UserID", "FilePath"]);
 const EXPORT_FIELDS = new Set(["request_timestamp", "organization_id", "date_range", "organization_info", "organization_summary", "patients"]);
@@ -1140,6 +1148,25 @@ function auditParticipant(patient, add) {
   }
 }
 
+function auditEngagement(app, add) {
+  const t = app.task;
+  if (t) {
+    for (const k of Object.keys(t.by_kind || {})) if (!TASK_KINDS.has(k)) add("app task kinds not in the codebook", k);
+    for (const c of Object.keys(t.by_category || {})) if (!TASK_CATEGORIES.has(c)) add("app task categories not in the codebook", c);
+    for (const [seq, sv] of Object.entries(t.by_sequence || {})) {
+      if (!["1", "2", "3"].includes(seq)) add("app sequences outside 1 to 3", seq);
+      for (const m of Object.keys(sv.by_module || {})) if (!/^[0-6]$/.test(m)) add("app modules outside 0 to 6", m);
+    }
+  }
+  const m = app.modules;
+  if (m) {
+    for (const group of MODULE_GROUPS) for (const x of m[group] || []) {
+      if (!MODULE_IDS.has(x.module_id)) add("module ids not in the codebook", x.module_id);
+      if (x.stopped_at_task && !TASK_STATES.has(x.stopped_at_task.task_status)) add("task states not in the codebook", x.stopped_at_task.task_status);
+    }
+  }
+}
+
 /* Coverage gaps of a loaded study by category, with the distinct keys and how
    often each occurred. Cached per study. */
 function studyCoverage(study) {
@@ -1151,7 +1178,10 @@ function studyCoverage(study) {
     cat.keys[key] = (cat.keys[key] || 0) + 1;
   };
   for (const k of Object.keys(study.data)) if (!EXPORT_FIELDS.has(k)) add("export fields not read", k);
-  for (const p of study.patients) auditParticipant(p.raw, add);
+  for (const p of study.patients) {
+    auditParticipant(p.raw, add);
+    if (p.app) auditEngagement(p.app, add);
+  }
   study.coverage = byCategory;
   return byCategory;
 }
@@ -1160,6 +1190,7 @@ function studyCoverage(study) {
 
 const state = {
   studies: [],
+  engagement: { tasks: new Map(), modules: new Map() },
   activeStudy: null,
   activePatient: null,
   filters: new Set(KIND_ORDER),
@@ -1293,18 +1324,33 @@ const MAX_WHOLE_FILE_BYTES = 64 * 1024 * 1024;
 /* Reads what the study list needs from one export: the header and each
    participant's basic info and resource summary. The participants' full records
    stay in the file until the study is selected. */
+/* The engagement exports: a companion task status has per-sequence task counts,
+   a module status has module window groups. Both are keyed by user_id. */
+function engagementKind(json) {
+  const first = json && Array.isArray(json.data) ? json.data[0] : null;
+  if (!first || typeof first !== "object" || !first.user_id) return null;
+  if (first.by_sequence) return "tasks";
+  if (first.completed_modules) return "modules";
+  return null;
+}
+
 async function readExport(file) {
   const index = await indexExport(file);
   if (!index) {
     if (file.size > MAX_WHOLE_FILE_BYTES) return null;
-    JSON.parse(await file.text());
-    return null;
+    const json = JSON.parse(await file.text());
+    const kind = engagementKind(json);
+    if (!kind) return null;
+    if (Array.isArray(json.data[0].user_id)) unwrapScalars(json);
+    return { engagement: { kind, records: json.data, org: json.organization_name || null } };
   }
   const { header, patients } = index;
   if (!looksLikeExport(header)) return null;
   const wrapped = isArrayWrapped(header);
   if (wrapped) unwrapScalars(header);
-  return {
+  const sequenceFromName = (file.name.match(/SEQ(\d)/i) || [])[1];
+  const study = {
+    sequence: header.date_range.sequence_number != null ? String(header.date_range.sequence_number) : sequenceFromName || null,
     key: file.webkitRelativePath || file.name,
     country: header.organization_info.country || "unknown",
     fileName: file.name, file, data: header, wrapped, loaded: false, loading: null,
@@ -1320,17 +1366,41 @@ async function readExport(file) {
       };
     }),
   };
+  for (const p of study.patients) p.study = study;
+  return { study };
+}
+
+/* Merges engagement records into the global index. Returns how many were new. */
+function addEngagement(engagement) {
+  const index = state.engagement[engagement.kind];
+  let added = 0;
+  for (const r of engagement.records) {
+    const previous = index.get(r.user_id);
+    if (previous && JSON.stringify(previous) === JSON.stringify(r)) continue;
+    index.set(r.user_id, r);
+    added++;
+  }
+  return added;
 }
 
 async function ingestFiles(files, report, onProgress) {
   const seen = new Set(state.studies.map(s => s.dedupeKey));
   const exports = files.filter(f => f.name.toLowerCase().endsWith(".json"));
-  let n = 0;
+  let n = 0, engagementAdded = false;
   for (const f of exports) {
     if (onProgress) { onProgress(f.name, ++n, exports.length); await nextPaint(); }
     try {
-      const study = await readExport(f);
-      if (!study) { report.push({ bad: true, msg: `${f.name}: skipped (not a study export)` }); continue; }
+      const read = await readExport(f);
+      if (!read) { report.push({ bad: true, msg: `${f.name}: skipped (not a study export)` }); continue; }
+      if (read.engagement) {
+        const label = read.engagement.kind === "tasks" ? "companion task status" : "module status";
+        const added = addEngagement(read.engagement);
+        const org = read.engagement.org ? `, ${read.engagement.org}` : "";
+        if (added) { engagementAdded = true; report.push({ msg: `${f.name}: ${label} loaded (${added} participants${org})` }); }
+        else report.push({ msg: `${f.name}: ${label}, identical to already loaded records, skipped` });
+        continue;
+      }
+      const study = read.study;
       if (seen.has(study.dedupeKey)) { report.push({ msg: `${f.name}: duplicate of an already loaded export, skipped` }); continue; }
       state.studies.push(study);
       seen.add(study.dedupeKey);
@@ -1343,6 +1413,7 @@ async function ingestFiles(files, report, onProgress) {
   }
   try { state.studies.sort((a, b) => a.country.localeCompare(b.country) || a.fileName.localeCompare(b.fileName)); }
   catch (e) { report.push({ bad: true, msg: `Sorting the study list failed (${describeError(e)})` }); }
+  if (engagementAdded) for (const s of state.studies) if (s.loaded) clearDerived(s);
 }
 
 /* Parses every participant of the study from its slice of the file. Stops early
@@ -1367,14 +1438,20 @@ async function ensureStudyLoaded(study, onProgress) {
   finally { study.loading = null; }
 }
 
-function unloadStudy(study) {
+/* Drops everything derived from the raw records, so it is rebuilt on next use. */
+function clearDerived(study) {
   for (const p of study.patients) {
-    p.raw = null; p.events = null; p.phases = null; p.progress = null;
+    p.events = null; p.phases = null; p.progress = null; p.app = null;
     p.kindCounts = null; p.countMismatch = null; p.outcomesStripped = false; p.loadError = null;
   }
   study.merged = null;
   study.histogram = null;
   study.coverage = null;
+}
+
+function unloadStudy(study) {
+  clearDerived(study);
+  for (const p of study.patients) p.raw = null;
   study.loaded = false;
 }
 
@@ -1449,10 +1526,69 @@ function ensureEvents(p) {
   return p.events;
 }
 
+/* What the engagement exports say about one participant: adherence counts for
+   the study sequence of the file, the questionnaire battery, app position and
+   the game module windows. Null when the participant has no engagement record. */
+function companionData(p) {
+  const task = state.engagement.tasks.get(p.id) || null;
+  const modules = state.engagement.modules.get(p.id) || null;
+  if (!task && !modules) return null;
+  const seq = p.study.sequence;
+  const slice = task && seq != null && task.by_sequence && task.by_sequence[seq] ? task.by_sequence[seq] : null;
+  const adherence = {};
+  if (task) {
+    const sources = slice ? Object.values(slice.by_module || {}).map(m => m.by_category) : [task.by_category];
+    for (const cats of sources) {
+      for (const [cat, c] of Object.entries(cats || {})) {
+        const a = adherence[cat] = adherence[cat] || { completed: 0, missed: 0, pending: 0, canceled: 0, total: 0 };
+        a.completed += c.completed; a.missed += c.missed_or_initiated; a.pending += c.pending_or_unfinished;
+        a.canceled += c.canceled; a.total += c.total;
+      }
+    }
+  }
+  const kinds = task ? Object.keys(task.by_kind || {}) : [];
+  const battery = kinds.includes("phq9") ? "adult" : kinds.includes("phq9_A") ? "adolescent" : null;
+  const range = p.study.data.date_range || {};
+  const rangeFrom = range.from ? Date.parse(range.from) : -Infinity;
+  const rangeTo = range.to ? Date.parse(range.to) + 86400000 : Infinity;
+  const gameWindows = [];
+  if (modules) {
+    for (const group of ["completed_modules", "partially_completed_modules"]) {
+      for (const m of modules[group] || []) {
+        const match = /^module(\d)-game$/.exec(m.module_id);
+        if (!match) continue;
+        const from = new Date(m.created_at), to = new Date(m.updated_at);
+        if (+from > rangeTo || +to < rangeFrom) continue;
+        gameWindows.push({ module: +match[1], from, to, started: !!m.first_completed_task });
+      }
+    }
+    gameWindows.sort((a, b) => a.module - b.module);
+  }
+  return {
+    task, modules, adherence, battery, gameWindows, sequenceSlice: !!slice,
+    registeredAt: task ? new Date(task.registered_at) : null,
+    currentModule: task ? task.current_module : null,
+    currentSequence: task ? task.current_sequence : null,
+    esmBeyondExport: 0,
+  };
+}
+
+/* Phases from the scheduled game module windows, for participants whose own
+   measurements give no phase boundaries. */
+function phasesFromWindows(windows) {
+  const phases = [{ key: "BL", label: "Baseline", t0: -Infinity }];
+  for (const w of windows) {
+    if (w.module >= 1 && w.module <= 5) phases.push({ key: "M" + w.module, label: shortModuleName(w.module), t0: +w.from, module: w.module, scheduled: true });
+  }
+  return phases;
+}
+
 function deriveParticipant(p) {
   p.events = extractEvents(p.raw);
   for (const e of p.events) e.pt = p;
+  p.app = companionData(p);
   p.phases = computePhases(p.events);
+  if (p.phases.length === 1 && p.app && p.app.gameWindows.length) p.phases = phasesFromWindows(p.app.gameWindows);
   p.progress = moduleProgress(p.events);
   p.kindCounts = {};
   for (const e of p.events) p.kindCounts[e.kind] = (p.kindCounts[e.kind] || 0) + 1;
@@ -1469,6 +1605,9 @@ function deriveParticipant(p) {
   }
   p.countMismatch = mismatches.length ? mismatches : null;
   p.outcomesStripped = expect.some(([label, actual, summary]) => label === "questionnaires" && summary > actual);
+  if (p.app && p.app.sequenceSlice && p.app.adherence.Esm) {
+    p.app.esmBeyondExport = Math.max(0, p.app.adherence.Esm.completed - (kc.esm || 0));
+  }
 }
 
 /* Participant names only match the search in the merged study view, where
@@ -1519,8 +1658,9 @@ function renderStudies() {
   }
   $("#studies-count").textContent = String(state.studies.length);
   const totalP = state.studies.reduce((n, s) => n + s.patients.length, 0);
+  const app = state.engagement.tasks.size ? ` · <b>${state.engagement.tasks.size}</b> app records` : "";
   $("#global-stats").innerHTML = state.studies.length
-    ? `<b>${state.studies.length}</b> study files · <b>${totalP}</b> participants` : "";
+    ? `<b>${state.studies.length}</b> study files · <b>${totalP}</b> participants${app}` : "";
 }
 
 function kindDots(kindCounts) {
@@ -1910,7 +2050,7 @@ function renderTimeline() {
         if (ph && ph.key !== curPhase) {
           curPhase = ph.key;
           const pd = el("div", "phase");
-          pd.append(el("span", "tag", ph.key), document.createTextNode(" " + ph.label));
+          pd.append(el("span", "tag", ph.key), document.createTextNode(" " + ph.label + (ph.scheduled ? " (scheduled window, no game data)" : "")));
           tl.append(pd);
           curDay = "";
         }
@@ -2038,7 +2178,73 @@ function renderStudyOverview() {
     + "'completed' = reached the final instrumented checkpoints of Module 5 (54105/54106). "
     + `'of players' = share of the ${players} participants with at least one game measurement.`;
   demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)), progressBlock);
-  h.append(who, facts, totalsLine, gpLine, demo, coverageBlock(studyCoverage(s)));
+  h.append(who, facts, totalsLine, gpLine, companionSummary(s, fact), demo, coverageBlock(studyCoverage(s)));
+}
+
+const ADHERENCE_LABELS = { Esm: "ESM adherence", Diary: "diary adherence", Questionnaire: "questionnaire adherence" };
+
+/* Facts line from the engagement exports for one participant. Empty when no
+   engagement export is loaded. */
+function companionFacts(p, fact) {
+  const line = el("div", "facts");
+  if (!state.engagement.tasks.size && !state.engagement.modules.size) return line;
+  const a = p.app;
+  if (!a) { line.append(fact("companion app", "no engagement record")); return line; }
+  if (a.registeredAt) line.append(fact("app registered", a.registeredAt.toLocaleDateString("en-GB")));
+  if (a.battery) line.append(fact("age group", a.battery));
+  if (a.currentSequence != null) {
+    line.append(fact("app position", `sequence ${a.currentSequence}, ` + (a.currentModule < 0 ? "not started" : `module ${a.currentModule}`)));
+  }
+  for (const [cat, x] of Object.entries(a.adherence)) {
+    const pct = x.total ? (100 * x.completed / x.total).toFixed(0) : "0";
+    const f = fact(ADHERENCE_LABELS[cat] || cat, `${x.completed}/${x.total} (${pct}%)`);
+    f.title = `${x.missed} missed, ${x.pending} pending, ${x.canceled} canceled, ` + (a.sequenceSlice ? "this sequence." : "all sequences.");
+    line.append(f);
+  }
+  if (!a.task) line.append(fact("app tasks", "no task record"));
+  else if (!Object.keys(a.adherence).length) line.append(fact("app tasks", "none scheduled in this sequence"));
+  if (a.esmBeyondExport > 0) {
+    const w = el("span", "warnfact", `${a.esmBeyondExport} completed ESM prompts outside the export window`);
+    w.title = "The Companion App counts more completed ESM prompts in this sequence than the export holds. "
+      + "The export covers its date range only, while the sequence in the app runs longer.";
+    line.append(w);
+  }
+  if (a.gameWindows.length && !a.gameWindows.some(w => w.started)) {
+    line.append(fact("game windows", `${a.gameWindows.length} opened, none started`));
+  }
+  return line;
+}
+
+/* Companion App facts for the study: registration share, age groups, median
+   adherence, and how many participants completed ESM prompts the export window
+   does not cover. */
+function companionSummary(study, fact) {
+  const line = el("div", "facts");
+  if (!state.engagement.tasks.size) return line;
+  let registered = 0, adult = 0, adolescent = 0, missing = 0;
+  const esmRates = [], diaryRates = [];
+  for (const p of study.patients) {
+    ensureEvents(p);
+    const a = p.app;
+    if (!a || !a.task) continue;
+    registered++;
+    if (a.battery === "adult") adult++;
+    if (a.battery === "adolescent") adolescent++;
+    if (a.esmBeyondExport > 0) missing++;
+    const e = a.adherence.Esm, d = a.adherence.Diary;
+    if (e && e.total) esmRates.push(e.completed / e.total);
+    if (d && d.total) diaryRates.push(d.completed / d.total);
+  }
+  const median = xs => xs.length ? (xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)] * 100).toFixed(1) + "%" : "n/a";
+  const total = study.patients.length || 1;
+  line.append(
+    fact("registered in the app", `${registered} (${(100 * registered / total).toFixed(1)}%)`),
+    fact("adult / adolescent", `${adult} / ${adolescent}`),
+    fact("median ESM adherence", median(esmRates)),
+    fact("median diary adherence", median(diaryRates)),
+  );
+  if (missing) line.append(el("span", "warnfact", `${missing} participants completed ESM prompts outside the export window`));
+  return line;
 }
 
 /* What in this file the explorer shows without understanding, if anything. */
@@ -2122,6 +2328,7 @@ function renderPtHeader() {
     fact("birth date", `${bio.birth_date} (placeholder)`),
     fact("record updated", (bio.last_updated || "?").slice(0, 10)),
   );
+  const appLine = companionFacts(p, fact);
   const rawPt = el("details", "raw");
   rawPt.append(el("summary", null, "raw patient JSON"));
   rawPt.addEventListener("toggle", () => {
@@ -2131,7 +2338,7 @@ function renderPtHeader() {
       rawPt.append(el("pre", null, JSON.stringify(rest, null, 2)));
     }
   });
-  h.append(who, facts, facts2, rawPt);
+  h.append(who, facts, facts2, appLine, rawPt);
   renderFilters(ev);
   $("#strip-wrap").hidden = false;
   strip.setEvents(ev, p.phases);
@@ -2437,9 +2644,13 @@ function hideBusy() {
 }
 
 /* Resolves after the browser has painted, so a message set before a long
-   synchronous stretch of work is actually visible during it. */
+   synchronous stretch of work is actually visible during it. Background tabs
+   get no animation frames, so a timer keeps the work going there. */
 function nextPaint() {
-  return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  return new Promise(resolve => {
+    requestAnimationFrame(() => setTimeout(resolve, 0));
+    setTimeout(resolve, 100);
+  });
 }
 
 async function renderBusy(main, sub) {
