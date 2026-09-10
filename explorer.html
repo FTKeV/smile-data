@@ -212,6 +212,7 @@
   #pt-header .adh td.k { color: var(--text); white-space: nowrap; }
   #pt-header .adh td.num { text-align: right; color: var(--text); }
   #pt-header .adh td.note { color: var(--faint); }
+  #pt-header .adh .note { color: var(--dim); max-width: 760px; }
   #pt-header .coverage { margin-top: 14px; font-size: 11px; }
   #pt-header .cov-row { display: flex; gap: 10px; margin-top: 3px; }
   #pt-header .cov-cat { color: var(--text); white-space: nowrap; }
@@ -2465,7 +2466,8 @@ function companionFacts(p, fact) {
   if (a.esmBeyondExport > 0) {
     const files = state.scope.studies.length > 1 ? "these files" : "this file";
     const seqs = [...new Set(p.members.map(m => m.study.sequence).filter(x => x != null))].sort();
-    const w = el("span", "notefact", `${a.esmBeyondExport} ESM answers not in ${files}`);
+    const exports = files === "this file" ? "this export" : "these exports";
+    const w = el("span", "notefact", `ESM answers: ${a.adherence.Esm.completed} recorded by the companion app (engagement data), ${(p.kindCounts || {}).esm || 0} in ${exports}`);
     w.title = `The Companion App recorded ${a.adherence.Esm.completed} completed ESM prompts for this participant in sequence ${seqs.join(", ") || "?"}. `
       + `${files[0].toUpperCase() + files.slice(1)} hold${files === "this file" ? "s" : ""} ${(p.kindCounts || {}).esm || 0} ESM responses. `
       + `${files[0].toUpperCase() + files.slice(1)} cover${files === "this file" ? "s" : ""} ${scopeWindowText()}, while the sequence continued in the app until the engagement export was generated. `
@@ -2499,13 +2501,13 @@ function companionSummary(participants, fact) {
     fact("registered in the app", `${registered} (${(100 * registered / total).toFixed(1)}%)`),
     fact("adult / adolescent", `${adult} / ${adolescent}`),
   );
-  if (missing) {
-    const files = state.scope.studies.length > 1 ? "these files" : "this file";
-    const w = el("span", "notefact", `${missing} participants answered ESM prompts ${files} do${files === "this file" ? "es" : ""} not contain`);
-    w.title = `For the ${registered} participants registered in the Companion App, the app recorded ${appEsm} completed ESM prompts in the sequence${state.scope.studies.length > 1 ? "s" : ""} in view, `
-      + `while ${files} hold${files === "this file" ? "s" : ""} ${fileEsm} ESM responses. `
-      + `${files[0].toUpperCase() + files.slice(1)} cover${files === "this file" ? "s" : ""} ${scopeWindowText()}, while the sequences continued in the app until the engagement export was generated. `
-      + `The difference was most likely answered after the end date. Those answers exist on the platform but are in no export of this dataset.`;
+  if (appEsm > fileEsm) {
+    const exports = state.scope.studies.length > 1 ? "these exports" : "this export";
+    const w = el("span", "notefact", `ESM answers: ${appEsm} recorded by the companion app (engagement data), ${fileEsm} in ${exports}`);
+    w.title = `For the ${registered} participants registered in the Companion App, the engagement data records ${appEsm} completed ESM prompts in the sequence${state.scope.studies.length > 1 ? "s" : ""} in view, `
+      + `while ${exports} hold${exports === "this export" ? "s" : ""} ${fileEsm} ESM responses. `
+      + `${exports[0].toUpperCase() + exports.slice(1)} cover${exports === "this export" ? "s" : ""} ${scopeWindowText()}, while the sequences continued in the app until the engagement export was generated. `
+      + `The difference was most likely answered after the end date. Those answers exist on the platform but are in no export of this dataset. ${missing} participants are affected.`;
     line.append(w);
   }
   return line;
@@ -2519,9 +2521,13 @@ function adherenceBlock(participants, loaded) {
   const wrap = el("div", "adh");
   if (!state.engagement.tasks.size) return wrap;
   wrap.append(el("div", "demo-title", "companion app adherence"));
+  const seqs = [...new Set(state.scope.studies.map(s => s.sequence).filter(x => x != null))].sort();
+  const exports = state.scope.studies.length > 1 ? "these exports" : "this export";
+  wrap.append(el("div", "note", `From the companion app engagement data for sequence${seqs.length > 1 ? "s" : ""} ${seqs.join(", ") || "?"}, `
+    + `which ran beyond the window of ${exports}, ${scopeWindowText()}. Completed counts every answer the app recorded, in ${exports} counts the responses present.`));
   const table = el("table");
   const head = el("tr");
-  for (const h of ["", "participants with tasks", "completed none", "half or more", "median", "mean"]) head.append(el("th", null, h));
+  for (const h of ["", "participants with tasks", "completed", `in ${exports}`, "completed none", "half or more", "median", "mean"]) head.append(el("th", null, h));
   table.append(head);
   const played = m => !!(m.kindCounts && m.kindCounts.game);
   const groups = [["all registered", () => true], ["players only", played]];
@@ -2531,16 +2537,22 @@ function adherenceBlock(participants, loaded) {
       tr.append(el("td", "k", `${label}, ${groupLabel}`));
       if (groupLabel === "players only" && !loaded) {
         const td = el("td", "note", "read the files to see who played");
-        td.colSpan = 5;
+        td.colSpan = 7;
         tr.append(td);
         table.append(tr);
         continue;
       }
       const rates = [];
+      let completed = 0, present = 0;
       for (const m of participants) {
         const a = m.app;
         const x = a && a.task && a.adherence[cat];
-        if (x && x.total && include(m)) rates.push(x.completed / x.total);
+        if (x && x.total && include(m)) {
+          rates.push(x.completed / x.total);
+          completed += x.completed;
+          present += cat === "Esm" ? ((m.kindCounts || {}).esm || 0)
+            : (m.events || []).filter(e => e.kind === "quest" && e.title.startsWith("Diary prompts")).length;
+        }
       }
       rates.sort((a, b) => a - b);
       const n = rates.length;
@@ -2548,7 +2560,8 @@ function adherenceBlock(participants, loaded) {
       const zero = rates.filter(r => r === 0).length, half = rates.filter(r => r >= 0.5).length;
       const median = n ? (rates[Math.floor(n / 2)] * 100).toFixed(1) + "%" : "n/a";
       const mean = n ? (rates.reduce((a, b) => a + b, 0) / n * 100).toFixed(1) + "%" : "n/a";
-      for (const v of [String(n), n ? `${zero} (${pct(zero)})` : "", n ? `${half} (${pct(half)})` : "", median, mean]) tr.append(el("td", "num", v));
+      const values = [String(n), String(completed), loaded ? String(present) : "", n ? `${zero} (${pct(zero)})` : "", n ? `${half} (${pct(half)})` : "", median, mean];
+      for (const v of values) tr.append(el("td", "num", v));
       table.append(tr);
     }
   }
