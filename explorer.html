@@ -815,6 +815,35 @@ const ESM_LABEL = {
 
 /* ============================== parsing helpers ============================== */
 
+/* The creation time the Companion App embeds in a questionnaire response id:
+   "esm-20251010054425" or "wemwbs-en-20251215-091523". ESM ids carry the true
+   time of day. The other kinds format the hour on a 12 hour clock without a
+   marker, so for them only the date is reliable. */
+function responseIdTime(id) {
+  const m = /(\d{4})(\d{2})(\d{2})-?(\d{2})(\d{2})(\d{2})$/.exec(id || "");
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  return isNaN(d) ? null : d;
+}
+
+/* Event time of a questionnaire response. The platform timestamp is used when
+   it lies on the day the id names, which keeps the true clock time for the
+   kinds whose id hour is unreliable. A platform timestamp on another day means
+   the response was written to the platform later, in which case the id is the
+   only trace of when it was answered. */
+/* Time zone differences and the 12 hour clock in ids stay under a day, a
+   batch written to the platform later does not. */
+const LATE_WRITE_MS = 36 * 3600 * 1000;
+
+function responseTime(q, exact) {
+  const idTime = responseIdTime(q.id);
+  const platform = parseIso(q.meta && q.meta.lastUpdated) || null;
+  if (!idTime) return { when: platform, idTime, platform, late: false };
+  if (!platform) return { when: idTime, idTime, platform, late: false };
+  const late = platform - idTime > LATE_WRITE_MS;
+  return { when: exact || late ? idTime : platform, idTime, platform, late };
+}
+
 function parseIso(s) {
   if (!s) return null;
   const m = s.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?$/);
@@ -1012,7 +1041,8 @@ function extractEvents(patient) {
     const qid = q._questionnaire && q._questionnaire.extension
       && q._questionnaire.extension[0] && q._questionnaire.extension[0].valueString;
     const info = questionnaireInfo(qid);
-    const when = parseIso(q.meta && q.meta.lastUpdated) || null;
+    const timing = responseTime(q, info.kind === "esm");
+    const when = timing.when;
     const items = (q.item || []).filter(it => (it.text || "") !== "questionnaire_start");
     let score = 0, scored = 0;
     const rows = items.map(it => {
@@ -1040,6 +1070,9 @@ function extractEvents(patient) {
       about: { lead: info.desc || KINDS[info.kind].desc, kindRefs: KINDS[info.kind].refs },
       detail: {
         "Questionnaire": qid, "Response id": q.id, "Status": q.status,
+        "Answered": timing.idTime ? timing.idTime.toLocaleString("en-GB") + (info.kind === "esm" ? " (from the id)" : " (date from the id, time from the platform)") : null,
+        "Platform timestamp": q.meta && q.meta.lastUpdated
+          ? q.meta.lastUpdated + (timing.late ? " (written to the platform on a later day)" : "") : null,
         "Subject display": q.subject && q.subject.display
           ? `"${q.subject.display}" (anomaly: expected a patient label)` : null,
       },
@@ -1146,6 +1179,10 @@ function auditParticipant(patient, add) {
     const qid = q._questionnaire && q._questionnaire.extension
       && q._questionnaire.extension[0] && q._questionnaire.extension[0].valueString;
     if (!qid) { add("questionnaire responses without an id", q.id || "?"); continue; }
+    const timing = responseTime(q, /^esm/i.test(qid));
+    if (!timing.idTime) add("data check: response ids without a creation time", qid);
+    else if (timing.late) add("data check: responses written to the platform on a later day", `${qid} answered ${timing.idTime.toISOString().slice(0, 10)}, written ${(q.meta.lastUpdated || "").slice(0, 10)}`);
+    if (q.status && q.status !== "completed") add("data check: response status other than completed", q.status);
     const info = questionnaireInfo(qid);
     if (info.unknown) add("questionnaires not in the codebook", qid);
     if (info.kind === "esm") {
@@ -2583,10 +2620,10 @@ function scopeWindowText() {
 /* What in this file the explorer shows without understanding, if anything. */
 function coverageBlock(coverage) {
   const wrap = el("div", "coverage");
-  wrap.append(el("div", "demo-title", "explorer coverage"));
+  wrap.append(el("div", "demo-title", "explorer coverage and data checks"));
   const cats = tallyEntries(coverage).sort((a, b) => b[1].total - a[1].total);
   if (!cats.length) {
-    wrap.append(el("div", "cov-ok", "Every field, record group, questionnaire, item, measurement and unit in the files in view is known to the explorer."));
+    wrap.append(el("div", "cov-ok", "Every field, record group, questionnaire, item, measurement and unit in the files in view is known to the explorer, and no data check fired."));
     return wrap;
   }
   for (const [name, { total, keys }] of cats) {
