@@ -16,7 +16,9 @@ composition mirrors what the platform actually stores.
 Game credits follow a running balance: rewards add to it, and the five shop
 purchases of the real game (home key, Snare code, EMP parts, Spiro program,
 Detego program) charge their fixed prices as CreditsAdjustment-ItemBought
-records, each paired with the balance record the game emits.
+records, each paired with the balance record the game emits. The three story
+milestone rewards of the real game (avatar customised, cryptex read, dragon
+name discovered) are paid at their checkpoints with their real amounts.
 
 Next to the study export the generator writes the three engagement exports of
 the platform for the same cohort: the Companion App task status with scheduled
@@ -303,6 +305,7 @@ DIARY_PROMPTS = {
 # kind drives how the value is drawn: see draw_measurement.
 GAME_PLAN = {
     1: [
+        ("11000", "CreditsAdjustment-AvatarCustomized", "number", "credit:10"),
         ("11100", "SpeedOfApproach-Npc-Seraphina", "ingameTimeTaken", "approach"),
         ("11100", "NumberOfApproach-Npc-Seraphina", "number", "count_small"),
         ("11100", "DurationOfInteraction-Npc-Seraphina", "ingameTimeTaken", "talk"),
@@ -397,6 +400,7 @@ GAME_PLAN = {
         ("33402", "DurationOfSelection-Minigame-OfficeCatchThoughts-PartIndex-0", "ingameTimeTaken", "decision"),
         ("33402", "FeedbackPoints-Minigame-OfficeCatchThoughts", "feedbackPoints", "points14"),
         ("33500", "Playtime-Task-ReadCryptex", "ingameTimeTaken", "task"),
+        ("33500", "CreditsAdjustment-CryptexRead", "number", "credit:10"),
     ],
     4: [
         ("41000", "Playtime-Minigame-LibraryHackingDoor", "ingameTimeTaken", "minigame"),
@@ -409,6 +413,7 @@ GAME_PLAN = {
         ("41200", "SelectedIndex-Dialog-MeetingBookkeeperThird", "number", "index"),
         ("41200", "FeedbackPoints-Dialog-MeetingBookkeeperThird", "feedbackPoints", "points4"),
         ("42102", "Attempts-Minigame-DeactivateFirewall", "number", "attempts"),
+        ("42200", "CreditsAdjustment-DragonNameDiscovered", "number", "credit:1"),
         ("43100", "Playtime-Task-EscapeLibrary", "ingameTimeTaken", "task"),
         ("43100", "Attempts-Task-EscapeLibrary", "number", "attempts"),
         ("43100", "Playtime-Task-ClueTerminalOne", "ingameTimeTaken", "task"),
@@ -467,8 +472,12 @@ GAME_PLAN = {
     ],
 }
 
+# Rewards for played minigames, drawn at random amounts. The three story
+# milestone rewards (avatar customised, cryptex read, dragon name discovered)
+# are plan entries of kind "credit:<amount>" instead, so they fall at their
+# checkpoint with the fixed amount the real game pays.
 CREDIT_EVENTS = {
-    1: ["AvatarCustomized", "MinigamePlayed-MatchThoughtsFeelingsBehaviour",
+    1: ["MinigamePlayed-MatchThoughtsFeelingsBehaviour",
         "MinigamePlayed-Trial1CatchAndSortThoughts"],
     2: ["MinigamePlayed-BreathingExercise"],
     3: ["MinigamePlayed-MazeRunner", "MinigamePlayed-MissingCodeLine"],
@@ -1658,6 +1667,12 @@ def generate(profile_name, fps, out_path):
                     dt.time(rng.randint(14, 20), rng.randint(0, 59), rng.randint(0, 59)))
                 first_play.setdefault(module, clock_time)
                 for checkpoint, name, unit, kind in chunk:
+                    if kind.startswith("credit:"):
+                        clock_time += dt.timedelta(seconds=rng.randint(6, 90))
+                        credit_change(name[len("CreditsAdjustment-"):],
+                                      float(kind[len("credit:"):]), clock_time)
+                        clock_time += dt.timedelta(seconds=2)
+                        continue
                     seq += 1
                     measurement_counter += 1
                     burst = rng.uniform(6.0, 90.0)

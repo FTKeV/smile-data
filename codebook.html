@@ -399,6 +399,20 @@ recorded when the surrounding exercise or conversation finishes.</p>
 separating dash (<code>ItemBought</code> rather than <code>Item-Bought</code>). Prices are constant
 across sites and sequences in the current dataset. Purchases are not repeated: every purchase record
 observed carries Attempt 1.</p>
+<h4>Credit milestones</h4>
+<p>Three further credit causes are rewards for story events rather than purchases. Each marks a
+checkpoint that has no configured measure of its own, so the explorer maps the credit record to
+that checkpoint and counts it towards module progress. The amounts are constant in the current
+dataset. Unlike purchases they can repeat when a player revisits the scene.</p>
+<table>
+  <tr><th>measurement name</th><th>story event</th><th>reward</th><th>story activity</th></tr>
+  <tr><td>CreditsAdjustment-AvatarCustomized</td><td>the player finished customising their avatar</td><td>10</td><td>11000, customisation of avatar</td></tr>
+  <tr><td>CreditsAdjustment-CryptexRead</td><td>the player read the cryptex found in the Technicians' Quarters</td><td>10</td><td>33500, read cryptex</td></tr>
+  <tr><td>CreditsAdjustment-DragonNameDiscovered</td><td>the player discovered the name of the Dragon Wielder's pet dragon</td><td>1</td><td>42200, discovering name of the dragon</td></tr>
+</table>
+<p>Every other credit cause names a played minigame (<code>CreditsAdjustment-MinigamePlayed-*</code>),
+which the explorer maps through the minigame, or is the balance record. A cause-less record named
+<code>CreditsAdjustment-</code> also occurs, always with a change of 5, and carries no story position.</p>
 
 <div class="refbox">
   <div class="rt">References for section 3</div>
