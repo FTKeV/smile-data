@@ -572,10 +572,10 @@ const KIND_ORDER = ["game", "quest", "video", "esm", "mrast"];
 /* Measurement types: gameplay meaning + SI unit (codebook sections 3 & 5). */
 const MEASUREMENT_TYPES = {
   SpeedOfApproach:              { si: "s", desc: "Latency, not a velocity: seconds of in-game time from the start of the current story checkpoint until the player started this interaction." },
-  NumberOfApproach:             { si: "1", desc: "How many times the player approached/interacted with this target since the current story checkpoint began." },
+  NumberOfApproach:             { si: "1", desc: "How many times the player approached/interacted with this target since the current story checkpoint began. Known defect: when the recorded interaction began before the current checkpoint started, the value is the all-time count for this target plus one instead. See codebook section 9." },
   DurationOfInteraction:        { si: "s", desc: "Length of the just-finished interaction in in-game seconds. The in-game clock pauses in the main menu." },
   IngameTimestampOfInteraction: { si: "s", desc: "Position of the interaction start on the player's never-resetting in-game playtime clock (seconds since first play)." },
-  NumberOfInteractions:         { si: "1", desc: "Count of interactions with this target (per checkpoint for creatures, lifetime for items/locations)." },
+  NumberOfInteractions:         { si: "1", desc: "Count of interactions with this target (per checkpoint for creatures, lifetime for items/locations). Known defect: creature records can be absent in the data vault, where the opening and closing lookups build their key from different thoughts. See codebook section 9." },
   Playtime:                     { si: "s", desc: "Time from start to finish of the minigame/task, in in-game seconds." },
   DurationOfSelection:          { si: "s", desc: "How long the player took to make this choice (selection start to selection end, in-game seconds)." },
   IngameTimestampOfSelection:   { si: "s", desc: "In-game clock position when the choice was presented/started." },
