@@ -14,6 +14,9 @@ env/
 # Generator output written outside dummy-data/
 /*-Study-Data-synthetic.json
 
+# Public GitHub Pages artifact
+/_site/
+
 # Editors and tooling
 .idea/
 .vscode/

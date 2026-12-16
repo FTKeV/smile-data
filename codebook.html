@@ -142,6 +142,16 @@
   }
   .tree .c { color: var(--faint); }
   .tree b { color: var(--amber); font-weight: 600; }
+  [id] { scroll-margin-top: 50px; }
+  @media (max-width: 850px) {
+    header { flex-wrap: wrap; gap: 8px; position: static; }
+    header .tagline { display: none; }
+    #layout { display: block; }
+    nav { position: static; max-height: 30vh; padding: 12px 16px; }
+    main { padding: 12px 16px 60px; overflow-wrap: anywhere; }
+    table { display: block; overflow-x: auto; }
+    [id] { scroll-margin-top: 0; }
+  }
 </style>
 </head>
 <body>

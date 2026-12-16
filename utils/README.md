@@ -5,9 +5,9 @@
 | `BEL_ST-Study-Data.schema.json` | JSON Schema for the export format, with the semantics of each field in its descriptions |
 | `validate_study_data.py` | Validates an export against the schema |
 | `generate_synthetic_study.py` | Produces synthetic study exports with matching engagement exports for development and demonstration |
+| `build_pages.py` | Builds the [GitHub Pages site](../README.md#development-and-publishing) from the two HTML files and selected demo exports |
 
-Both scripts need Python 3 and no other dependency, except that the validator
-needs `jsonschema`:
+All scripts use Python 3. Only the validator needs an additional package.
 
 ```
 pip install jsonschema
@@ -16,7 +16,7 @@ pip install jsonschema
 ## Validating an export
 
 ```
-python3 utils/validate_study_data.py dummy-data/USA_MU-Study-Data-synthetic.json
+python3 utils/validate_study_data.py dummy-data/USA_MU-Study-Data-synthetic.json utils/BEL_ST-Study-Data.schema.json
 ```
 
 The schema path is optional and defaults to the schema next to the export.

@@ -89,7 +89,7 @@
     background: color-mix(in srgb, var(--amber) 18%, transparent);
     color: var(--bright);
   }
-  .doclink { font-size: 13px; padding: 8px 22px; }
+  .doclink { font: inherit; padding: 8px 22px; }
 
   #main { display: grid; grid-template-columns: 280px 320px 1fr; min-height: 0; grid-row: 3; }
   .rail {
@@ -413,14 +413,18 @@
   table.items td.num { text-align: right; color: var(--bright); }
 
   /* ---------- landing ---------- */
+  #main:has(#studies-rail[hidden]) { grid-template-columns: minmax(0, 1fr); }
   #landing {
     grid-column: 1 / -1;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 18px; padding: 40px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+    gap: 18px; padding: 32px 16px; text-align: center; overflow-y: auto;
   }
+  #landing .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  #load-dummy { background: var(--amber); color: var(--bg); cursor: pointer; }
+  #load-dummy:hover { background: var(--bright); }
   #landing .glyph { font-size: 40px; color: var(--amber); font-family: var(--serif); }
   #landing h2 { font-family: var(--serif); font-size: 26px; color: var(--bright); font-weight: 600; }
-  #landing p { color: var(--dim); max-width: 520px; }
+  #landing p { color: var(--text); max-width: 520px; }
   #drop {
     border: 1px dashed var(--line); border-radius: 10px;
     padding: 34px 60px; color: var(--dim); cursor: pointer;
@@ -428,7 +432,7 @@
   }
   #drop:hover, #drop.over { border-color: var(--amber); background: var(--panel); color: var(--text); }
   #drop b { color: var(--amber); }
-  #landing .hint { font-size: 11px; color: var(--faint); }
+  #landing .hint { font-size: 11px; color: var(--dim); }
   .placeholder { padding: 30px 20px; color: var(--faint); text-align: center; }
   #load-report {
     font-size: 11px; color: var(--dim); padding: 6px 18px; max-height: 160px; overflow-y: auto;
@@ -459,6 +463,24 @@
     border: 2px solid var(--line); border-top-color: var(--amber); animation: spin .8s linear infinite;
   }
   #busy .sub { color: var(--dim); font-size: 11px; margin-top: 3px; }
+  @media (max-width: 960px) {
+    header .tagline { display: none; }
+    header { flex-wrap: wrap; gap: 8px; }
+    #main:has(#timeline-pane:not([hidden])) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 30% 1fr;
+    }
+    .rail-head { flex-wrap: wrap; padding: 6px; letter-spacing: .06em; gap: 4px; }
+    .rail-head button { margin-left: 0; }
+    .study, .pt { padding: 6px; overflow-wrap: anywhere; }
+    #timeline-pane { grid-column: 1 / -1; overflow-wrap: anywhere; }
+    #pt-header .adh { overflow-x: auto; }
+    #pt-header .facts { gap: 4px 12px; }
+    #pt-header, #filters, #strip-wrap, #timeline { padding-inline: 12px; }
+    #controls { position: static; }
+    #strip-hint { display: none; }
+    #busy .box { min-width: 0; max-width: 95%; overflow-wrap: anywhere; }
+  }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: no-preference) {
     .ev { animation: rise .18s ease both; }
@@ -481,16 +503,18 @@
     <div id="landing">
       <div class="glyph">&sect;</div>
       <h2>Open a data folder</h2>
-      <p>Pick any folder containing study exports. It is scanned recursively and
-         files are recognized by content. Everything is parsed locally in your
-         browser. Nothing leaves this machine.</p>
+      <p>Choose a folder containing study exports. The explorer reads your
+         files in this browser and never uploads them.</p>
       <div id="drop" role="button" tabindex="0">
         Drop the folder here or <b>click to browse</b>
         <input type="file" id="folder-input" webkitdirectory multiple hidden>
       </div>
       <div class="hint">Folder structure does not matter. Country and site are read
         from each file's organization info.</div>
-      <a class="doclink" href="codebook.html">read the data codebook</a>
+      <div class="links">
+        <!-- Pages dummy data -->
+        <a class="doclink" href="codebook.html">Read the data codebook</a>
+      </div>
     </div>
 
     <div class="rail" id="studies-rail" hidden>
@@ -2378,12 +2402,18 @@ function renderTimeline() {
   renderMoreRows();
 }
 
+/* Labels and values from local exports must stay plain text. */
+function fact(label, value) {
+  const field = el("span", null, label + " ");
+  field.append(el("b", null, value));
+  return field;
+}
+
 function renderScopeOverview() {
   const h = $("#pt-header");
   const scope = state.scope;
   const studies = scope.studies;
   const single = studies.length === 1 ? studies[0] : null;
-  const fact = (k, v) => { const n = el("span"); n.innerHTML = `${k} <b>${v}</b>`; return n; };
   const who = el("div", "who", single
     ? `${single.data.organization_info.name} - ${single.data.organization_info.country}`
     : (state.selected.size ? `${studies.length} study files` : `All ${studies.length} study files`));
@@ -2446,7 +2476,7 @@ function renderScopeOverview() {
   };
   const sorted = counts => Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v }));
   demo.append(barBlock("gender", sorted(genders)), barBlock("language", sorted(langs)));
-  h.append(who, facts, totalsLine, gpLine, companionSummary(scope.participants, fact));
+  h.append(who, facts, totalsLine, gpLine, companionSummary(scope.participants));
   if (!scope.loaded) {
     h.append(demo, adherenceBlock(scope.participants, false), loadBlock(scope));
     return;
@@ -2485,7 +2515,7 @@ const ADHERENCE_LABELS = { Esm: "ESM adherence", Diary: "diary adherence", Quest
 
 /* Facts line from the engagement exports for one participant. Empty when no
    engagement export is loaded. */
-function companionFacts(p, fact) {
+function companionFacts(p) {
   const line = el("div", "facts");
   if (!state.engagement.tasks.size && !state.engagement.modules.size) return line;
   const a = p.app;
@@ -2523,7 +2553,7 @@ function companionFacts(p, fact) {
 /* Companion App facts for the study: registration share, age groups, median
    adherence, and how many participants completed ESM prompts the export window
    does not cover. */
-function companionSummary(participants, fact) {
+function companionSummary(participants) {
   const line = el("div", "facts");
   if (!state.engagement.tasks.size) return line;
   let registered = 0, adult = 0, adolescent = 0, missing = 0, appEsm = 0, fileEsm = 0;
@@ -2673,7 +2703,6 @@ function renderPtHeader() {
   const span = dates.length
     ? `${dates[0].toLocaleDateString("en-GB")} → ${dates[dates.length - 1].toLocaleDateString("en-GB")}` : "n/a";
   const c = p.counts;
-  const fact = (k, v) => { const s = el("span"); s.innerHTML = `${k} <b>${v}</b>`; return s; };
   const kc = p.kindCounts || {};
   facts.append(
     fact("gender", p.gender), fact("language", p.lang),
@@ -2703,7 +2732,7 @@ function renderPtHeader() {
     fact("record updated", (bio.last_updated || "?").slice(0, 10)),
   );
   if (p.members.length > 1 || state.scope.studies.length > 1) facts2.append(fact("files", memberLabel(p)));
-  const appLine = companionFacts(p, fact);
+  const appLine = companionFacts(p);
   h.append(who, facts, facts2, appLine);
   for (const member of p.members) {
     const rawPt = el("details", "raw");
@@ -2729,7 +2758,9 @@ function renderPtHeader() {
    day headers and scroll targets must clear them, so their measured height is
    published as a CSS variable. */
 function updateControlsOffset() {
-  $("#timeline-pane").style.setProperty("--controls-h", $("#controls").offsetHeight + "px");
+  const controls = $("#controls");
+  const height = getComputedStyle(controls).position === "sticky" ? controls.offsetHeight : 0;
+  $("#timeline-pane").style.setProperty("--controls-h", height + "px");
 }
 
 function renderAll() {
@@ -3043,6 +3074,7 @@ async function renderBusy(main, sub) {
 }
 
 async function loadFiles(collect) {
+  if (!$("#busy").hidden) return;
   const report = [];
   showBusy("Scanning the folder");
   try {
@@ -3054,6 +3086,26 @@ async function loadFiles(collect) {
   showReport(report);
   await applyScope();
 }
+
+/* Only the Pages build contains this button and its list of public exports. */
+const dummyButton = $("#load-dummy");
+if (dummyButton) {
+  dummyButton.hidden = location.protocol === "file:";
+  dummyButton.onclick = () => loadFiles(async () => {
+    if (!window.DecompressionStream) throw new Error("Open the demo in a browser with gzip support.");
+    const names = dummyButton.dataset.files.split(" ");
+    const files = [];
+    for (const name of names) {
+      showBusy("Downloading dummy data", `file ${files.length + 1} of ${names.length}`);
+      const response = await fetch(`dummy-data/${encodeURIComponent(name)}.gz`);
+      if (!response.ok) throw new Error(`${name} (HTTP ${response.status}). Please try again.`);
+      const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+      files.push(new File([await new Response(stream).blob()], name, { type: "application/json" }));
+    }
+    return files;
+  });
+}
+
 input.onchange = () => loadFiles(async () => [...input.files]);
 document.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
 document.addEventListener("dragleave", () => drop.classList.remove("over"));
